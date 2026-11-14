@@ -43,10 +43,11 @@ namespace OrbitRender.Renderer
         // Block game/editor input for every render phase, including encoder
         // preflight and finalization. ControlsTime is intentionally narrower
         // because it only describes simulation ownership.
-        internal static bool InputBlocked => (Instance != null && Instance.Busy)
-            || (!Main.IsBatchMode && (OrbitRender.UI.ExportVideoDialog.IsOpen
-                || OrbitRender.UI.CompletionScreen.BlocksInput
+        private static bool ModalInputBlocked => (Instance != null && Instance.Busy)
+            || (!Main.IsBatchMode && (OrbitRender.UI.CompletionScreen.BlocksInput
                 || OrbitRender.UI.NoticeModal.IsOpen || OrbitRender.UI.PresetSaveModal.IsOpen));
+        internal static bool InputBlocked => ModalInputBlocked || (!Main.IsBatchMode && OrbitRender.UI.OneJsOverlay.BlocksInput);
+        internal static bool PointerInputBlocked => ModalInputBlocked || (!Main.IsBatchMode && OrbitRender.UI.OneJsOverlay.BlocksPointer);
         internal static bool ShowHitJudgments => Instance != null && (Instance.showHitJudgmentsForRun || Instance.showGameplayHudForRun);
         internal static bool BgaModeActive => Instance != null && Instance.bgaModeForRun
             && (Instance.State == RenderState.Preparing || Instance.State == RenderState.Rendering
@@ -152,7 +153,6 @@ namespace OrbitRender.Renderer
         private bool captureAudioForRun;
         private float audioGainDbForRun;
         private bool showPreviewForRun;
-        private bool useRustRendererForRun;
         private FrameBufferPolicy bufferPolicyForRun;
         private string outputDirectoryForRun;
         // True when the caller passed this render's folder, rather than OrbitRender's own setting.
@@ -270,7 +270,6 @@ namespace OrbitRender.Renderer
             outputDirectoryForRun = chosenOutputDirectory ?? settings.ResolveOutputDirectory();
             noPreviewForRun = requestOptions?.NoPreview ?? activeRpcJob?.Options?.NoPreview ?? false;
             showPreviewForRun = requestOptions?.ShowRenderPreview ?? settings.ShowRenderPreview;
-            useRustRendererForRun = requestOptions?.UseRustRenderer ?? settings.UseRustRenderer;
             bufferPolicyForRun = requestOptions?.BufferPolicy ?? settings.BufferPolicy;
             var rpcOptions = activeRpcJob != null ? activeRpcJob.Options : null;
             bgaModeForRun = requestOptions?.BgaMode ?? rpcOptions?.BgaMode ?? settings.BgaMode;
@@ -587,8 +586,7 @@ namespace OrbitRender.Renderer
                 profile.FfmpegCodec, profile.PixelFormat,
                 profile.VideoCodec == VideoCodec.ProRes && ProResProfiles.HasAlpha(profile.ProResProfile)
                     ? RawVideoPixelFormat.Rgba32 : FrameCapture.SelectRawPixelFormat(),
-                deferStart: useRustRendererForRun
-                    && NativeNvencEncoder.IsInstalled && !NativeNvencEncoder.IsDisabled, bufferPolicy: bufferPolicyForRun,
+                bufferPolicy: bufferPolicyForRun,
                 proResProfile: profile.ProResProfile, bitrateKbps: profile.BitrateKbps);
             if (editor != null)
             {
@@ -702,8 +700,6 @@ namespace OrbitRender.Renderer
                 ? defaultText.CaptureCanvases.Concat(TUFReplayRenderer.Replay.ReplayHitErrorMeter.CaptureCanvases())
                 : defaultText.CaptureCanvases;
             capture = new FrameCapture(encoder, profile.Width, profile.Height, renderCanvases, showModOverlayForRun || showGameplayHudForRun, showGameplayHudForRun, replayDriver);
-            if (useRustRendererForRun)
-                capture.TryEnableNative(profile);
             encoder.Check();
             if (!showPlanetRingsForRun)
             {
@@ -953,11 +949,7 @@ namespace OrbitRender.Renderer
                 audio != null, CaptureWaitSeconds,
                 TotalRenderSeconds, GameFrameSeconds, ReadbackWaitSeconds, ReadbackLatencySeconds, ReadbackCopySeconds,
                 PeakPendingReadbacks, EncoderWriteSeconds, PeakEncoderQueueDepth, WrittenFrames,
-                AudioCaptureSeconds, FinalizationSeconds, encoder.NativeBackend != null ? "gpu-rgba" : encoder.RawPixelFormat.ToString(), OutputPath));
-            if (encoder.NativeBackend != null)
-                Main.Entry.Logger.Log(string.Format("[Render] Native NVENC: GPU buffers={0}, renderEventWait={1:F2}s, bufferWait={2:F2}s, encoded={3}.",
-                    encoder.NativeBackend.PeakQueueDepth, encoder.NativeBackend.RenderEventWaitSeconds,
-                    encoder.NativeBackend.BufferWaitSeconds, encoder.NativeBackend.WrittenFrames));
+                AudioCaptureSeconds, FinalizationSeconds, encoder.RawPixelFormat.ToString(), OutputPath));
             if (latePlaySoundSchedules > 0)
                 Main.Entry.Logger.Log("[Render] Adjusted " + latePlaySoundSchedules
                     + " late Play Sound Effect schedule(s) to the next captured audio sample.");
@@ -1519,7 +1511,6 @@ namespace OrbitRender.Renderer
             var uiStart = System.Diagnostics.Stopwatch.GetTimestamp();
             if (!Main.IsBatchMode)
             {
-                OrbitRender.UI.ExportVideoDialog.Refresh(this);
                 OrbitRender.UI.RendererWindow.Sync(this);
             }
             var uiElapsed = System.Diagnostics.Stopwatch.GetTimestamp() - uiStart;
@@ -1955,7 +1946,7 @@ namespace OrbitRender.Renderer
                     profile.FfmpegCodec, profile.PixelFormat, profile.ContainerExtension, profile.FfmpegPreset));
             report.AppendLine("Audio: " + captureAudioForRun + "; gain " + audioGainDbForRun
                 + "; codec " + (profile != null ? profile.AudioCodec.ToString() : ""));
-            report.AppendLine("BGA: " + bgaModeForRun + "; Rust requested: " + useRustRendererForRun + "; buffers: " + bufferPolicyForRun);
+            report.AppendLine("BGA: " + bgaModeForRun + "; buffers: " + bufferPolicyForRun);
             report.AppendLine("Queue: " + (Queue.Active != null ? Queue.Active.Label : "none"));
             report.AppendLine("Encoder fallback: " + encoderFallbackReason);
             report.AppendLine("Recovery: " + (recoveryManifest ?? (preserveRecovery ? OutputPath + RenderRecovery.Suffix : "none")));

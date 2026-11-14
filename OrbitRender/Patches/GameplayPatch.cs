@@ -80,7 +80,7 @@ namespace OrbitRender.Patches
     {
         static bool Prefix(ref Vector2 __result)
         {
-            if (!RendererController.InputBlocked) return true;
+            if (!RendererController.PointerInputBlocked) return true;
             __result = Vector2.zero;
             return false;
         }

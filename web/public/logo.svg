@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" fill="none" role="img" aria-labelledby="title desc">
+  <title id="title">OrbitRender</title>
+  <desc id="desc">A four-point star on a clean, tilted elliptical orbit.</desc>
+  <defs>
+    <linearGradient id="orbit" x1="19" y1="126" x2="146" y2="34" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#9882F6"/>
+      <stop offset="0.58" stop-color="#DF8EDC"/>
+      <stop offset="1" stop-color="#F5A9D9"/>
+    </linearGradient>
+  </defs>
+  <path d="M 135.127 72.533 A 66 34 -30 1 1 116.494 40.260" stroke="url(#orbit)" stroke-width="6.5" stroke-linecap="round"/>
+  <path d="M 135.158 33.000 C 137.558 45.000 141.158 48.600 153.158 51.000 C 141.158 53.400 137.558 57.000 135.158 69.000 C 132.758 57.000 129.158 53.400 117.158 51.000 C 129.158 48.600 132.758 45.000 135.158 33.000 Z" fill="#FFC2E4"/>
+</svg>

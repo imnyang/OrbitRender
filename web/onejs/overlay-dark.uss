@@ -1,0 +1,61 @@
+.orbit-panel, .orbit-footer {
+  background-color: rgb(12, 12, 14); color: rgb(242, 242, 242);
+}
+.orbit-panel { border-right-color: rgb(113, 113, 122); }
+.orbit-brand, .orbit-note, .orbit-summary, .orbit-preset-save > .unity-foldout__toggle,
+.orbit-command-help, .orbit-command-filename-help, .orbit-inline-action { color: rgb(162, 162, 171); }
+.orbit-field > .unity-base-field__label { color: rgb(212, 212, 216); }
+.orbit-tabs { background-color: rgb(30, 30, 34); }
+.orbit-tabs > .orbit-tab { color: rgb(212, 212, 216); }
+.orbit-tabs > .orbit-selected {
+  background-color: rgb(39, 39, 42); color: rgb(242, 242, 242); border-color: rgb(113, 113, 122);
+}
+.orbit-tabs > .orbit-tab:hover { background-color: rgb(39, 39, 42); }
+.orbit-tabs > .orbit-tab:focus { border-color: rgb(217, 140, 166); }
+.orbit-section, .orbit-footer, .orbit-queue-item { border-bottom-color: rgb(48, 48, 54); border-top-color: rgb(48, 48, 54); }
+.orbit-text > .unity-base-field__input, .orbit-select > .unity-base-field__input {
+  background-color: rgb(24, 24, 27); color: rgb(242, 242, 242); border-color: rgb(113, 113, 122);
+}
+.orbit-text .unity-text-element { color: rgb(242, 242, 242); }
+.orbit-field:focus > .unity-base-field__input { border-color: rgb(217, 140, 166); }
+.orbit-invalid > .unity-base-field__input { border-color: rgb(253, 164, 175); }
+.orbit-error { color: rgb(253, 164, 175); }
+.orbit-select .unity-base-popup-field__arrow,
+.orbit-preset-save .unity-foldout__toggle > .unity-toggle__input > .unity-toggle__checkmark {
+  -unity-background-image-tint-color: rgb(212, 212, 216);
+}
+.orbit-toggle .unity-toggle__checkmark {
+  background-color: rgb(24, 24, 27); border-color: rgb(113, 113, 122);
+}
+.orbit-toggle:checked .unity-toggle__checkmark {
+  background-color: rgb(217, 140, 166); -unity-background-image-tint-color: rgb(12, 12, 14);
+}
+.orbit-toggle:focus .unity-toggle__checkmark { border-color: rgb(217, 140, 166); }
+.orbit-slider .unity-base-slider__tracker { background-color: rgb(113, 113, 122); border-width: 0; }
+.orbit-slider .unity-base-slider__dragger {
+  background-color: rgb(217, 140, 166); border-color: rgb(217, 140, 166);
+}
+.orbit-slider:focus .unity-base-slider__dragger { border-width: 2px; border-color: rgb(242, 242, 242); }
+.orbit-content .unity-scroller--vertical .unity-base-slider__tracker { background-color: rgb(30, 30, 34); }
+.orbit-content .unity-scroller--vertical .unity-base-slider__dragger { background-color: rgb(113, 113, 122); }
+.orbit-action {
+  background-color: rgb(24, 24, 27); color: rgb(242, 242, 242); border-color: rgb(113, 113, 122);
+}
+.orbit-action:hover { background-color: rgb(39, 39, 42); }
+.orbit-action:active { background-color: rgb(56, 56, 62); }
+.orbit-action:focus { border-color: rgb(217, 140, 166); }
+.orbit-primary { background-color: rgb(217, 140, 166); color: rgb(12, 12, 14); border-color: rgb(217, 140, 166); }
+.orbit-primary:hover { background-color: rgb(229, 164, 186); }
+.orbit-primary:active { background-color: rgb(203, 119, 148); }
+.orbit-command-help, .orbit-command-filename-help, .orbit-inline-action { background-color: rgba(0, 0, 0, 0); border-color: rgba(0, 0, 0, 0); }
+.orbit-command-help:focus, .orbit-command-filename-help:focus, .orbit-inline-action:focus { border-color: rgb(217, 140, 166); }
+.orbit-note-filename-preview { background-color: rgb(24, 24, 27); color: rgb(212, 212, 216); }
+.orbit-preset-save > .unity-foldout__toggle:focus { border-color: rgb(217, 140, 166); }
+.unity-base-dropdown__container-outer, .unity-base-dropdown__container-inner {
+  background-color: rgb(24, 24, 27); color: rgb(242, 242, 242); border-color: rgb(113, 113, 122);
+}
+.unity-base-dropdown__item { background-color: rgb(24, 24, 27); color: rgb(242, 242, 242); }
+.unity-base-dropdown__label { color: rgb(242, 242, 242); }
+.unity-base-dropdown__item:hover, .unity-base-dropdown__item:checked,
+.unity-base-dropdown__item--selected { background-color: rgb(56, 56, 62); }
+.unity-base-dropdown__checkmark { -unity-background-image-tint-color: rgb(217, 140, 166); }

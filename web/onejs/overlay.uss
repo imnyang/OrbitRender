@@ -1,0 +1,105 @@
+.orbit-overlay {
+  position: absolute; left: 0; right: 0; top: 0; bottom: 0;
+  flex-direction: row; background-color: rgba(0, 0, 0, 0);
+}
+.orbit-panel {
+  width: 540px; max-width: 95%; height: 100%; flex-shrink: 1;
+  background-color: rgb(252, 248, 250); color: rgb(25, 16, 23); font-size: 13px;
+  border-right-width: 1px; border-right-color: rgb(155, 139, 147);
+}
+.orbit-header { flex-direction: row; align-items: center; flex-shrink: 0; padding: 16px 20px; }
+.orbit-logo { width: 36px; height: 36px; min-width: 36px; flex-shrink: 0; margin-right: 12px; }
+.orbit-heading { flex-grow: 1; flex-shrink: 1; }
+.orbit-brand { font-size: 12px; color: rgb(100, 82, 91); margin-bottom: 4px; }
+.orbit-title { white-space: normal; font-size: 18px; -unity-font-style: bold; }
+.orbit-close { min-width: 56px; margin-left: 12px; }
+.orbit-tabs {
+  flex-direction: row; flex-shrink: 0; margin: 0 20px 4px; padding: 3px;
+  background-color: rgb(241, 233, 237); border-radius: 6px;
+}
+.orbit-tabs > .orbit-tab { flex-basis: 0; flex-grow: 1; min-width: 0; margin: 0; padding: 8px 2px; border-color: rgba(0, 0, 0, 0); background-color: rgba(0, 0, 0, 0); }
+.orbit-tabs > .orbit-selected { background-color: rgb(255, 255, 255); border-color: rgb(155, 139, 147); -unity-font-style: bold; }
+.orbit-content { flex-grow: 1; flex-shrink: 1; min-height: 0; }
+.orbit-content-body { padding: 0 20px 20px; flex-shrink: 0; }
+.orbit-content .unity-scroller--vertical { width: 12px; min-width: 12px; max-width: 12px; overflow: hidden; }
+.orbit-content .unity-scroller--vertical .unity-base-slider { width: 12px; min-width: 12px; max-width: 12px; margin: 0; }
+.orbit-content .unity-scroller--vertical .unity-base-slider__tracker { background-color: rgb(225, 215, 220); border-width: 0; }
+.orbit-content .unity-scroller--vertical .unity-base-slider__dragger { background-color: rgb(155, 139, 147); border-width: 0; border-radius: 4px; }
+.orbit-content .unity-scroller__low-button, .orbit-content .unity-scroller__high-button { display: none; }
+.orbit-section { padding: 14px 0 8px; border-bottom-width: 1px; border-bottom-color: rgb(225, 215, 220); flex-shrink: 0; }
+.orbit-section-heading { flex-direction: row; align-items: center; margin-bottom: 10px; }
+.orbit-section-heading > .orbit-section-title { flex-grow: 1; flex-shrink: 1; margin-bottom: 0; }
+.orbit-section-title { font-size: 14px; -unity-font-style: bold; margin-bottom: 10px; white-space: normal; }
+.orbit-inline-action { min-height: 28px; padding: 3px 6px; font-size: 12px; }
+.orbit-preset-form { padding-top: 6px; }
+.orbit-preset-save { margin-top: 2px; margin-bottom: 6px; }
+.orbit-preset-save > .unity-foldout__toggle { min-height: 32px; color: rgb(100, 82, 91); font-size: 12px; }
+.orbit-preset-save > .unity-foldout__content { margin-left: 0; }
+.orbit-row { flex-direction: row; flex-shrink: 0; align-items: flex-end; }
+.orbit-cell { flex-grow: 1; flex-basis: 0; min-width: 0; }
+.orbit-single { flex-shrink: 0; }
+.orbit-single > .orbit-cell { flex-basis: auto; flex-grow: 0; }
+.orbit-cell-next { margin-left: 12px; }
+.orbit-cell-button, .orbit-cell-note { flex-grow: 0; flex-basis: auto; }
+.orbit-row > .orbit-cell-button { min-width: 56px; max-width: 38%; margin-bottom: 2px; }
+.orbit-cell-note { margin-bottom: 6px; }
+.orbit-control { flex-shrink: 0; min-width: 0; }
+.orbit-field { margin: 0 0 8px; flex-direction: column; min-width: 0; }
+.orbit-control-Preset .unity-base-field__label { display: none; }
+.orbit-field > .unity-base-field__label { color: rgb(75, 60, 68); margin-bottom: 5px; white-space: normal; min-width: 0; padding: 0; }
+.orbit-single .orbit-text, .orbit-single .orbit-select { flex-direction: row; align-items: center; }
+.orbit-single .orbit-text > .unity-base-field__label,
+.orbit-single .orbit-select > .unity-base-field__label { width: 38%; max-width: 176px; flex-shrink: 1; margin: 0 14px 0 0; }
+.orbit-single .orbit-text > .unity-base-field__input,
+.orbit-single .orbit-select > .unity-base-field__input { flex-grow: 1; flex-basis: 0; }
+.orbit-single .orbit-control-Preset .orbit-field,
+.orbit-single .orbit-control-FileNameFormat .orbit-field { flex-direction: column; align-items: stretch; }
+.orbit-single .orbit-control-FileNameFormat .unity-base-field__label { width: auto; max-width: none; margin: 0 0 5px; }
+.orbit-text > .unity-base-field__input, .orbit-select > .unity-base-field__input {
+  min-height: 36px; background-color: rgb(255, 255, 255); color: rgb(25, 16, 23);
+  border-width: 1px; border-color: rgb(155, 139, 147); border-radius: 5px; padding: 6px 9px; min-width: 0;
+}
+.orbit-field:focus > .unity-base-field__input { border-color: rgb(119, 38, 65); border-width: 2px; }
+.orbit-invalid > .unity-base-field__input { border-color: rgb(155, 32, 63); border-width: 2px; }
+.orbit-toggle { flex-direction: row; align-items: center; min-height: 36px; margin-bottom: 2px; }
+.orbit-toggle > .unity-base-field__label { flex-grow: 1; flex-shrink: 1; margin: 0 12px 0 0; }
+.orbit-toggle > .unity-base-field__input { flex-grow: 0; flex-shrink: 0; width: 20px; min-width: 20px; min-height: 20px; }
+.orbit-toggle .unity-toggle__checkmark { width: 18px; height: 18px; border-width: 1px; border-color: rgb(155, 139, 147); border-radius: 4px; background-color: rgb(255, 255, 255); }
+.orbit-toggle:checked .unity-toggle__checkmark { background-color: rgb(64, 38, 48); -unity-background-image-tint-color: rgb(255, 255, 255); }
+.orbit-toggle:focus .unity-toggle__checkmark { border-width: 2px; border-color: rgb(119, 38, 65); }
+.orbit-slider { margin: 0 0 8px; }
+.orbit-slider > .unity-base-field__label { display: none; }
+.orbit-slider > .unity-base-field__input { min-height: 28px; }
+.orbit-slider .unity-base-slider__dragger { background-color: rgb(64, 38, 48); border-color: rgb(64, 38, 48); }
+.orbit-slider:focus > .unity-base-field__input { border-width: 0; }
+.orbit-note { white-space: normal; color: rgb(100, 82, 91); font-size: 12px; margin: 2px 0 10px; flex-shrink: 0; }
+.orbit-error { white-space: normal; color: rgb(155, 32, 63); font-size: 12px; margin-bottom: 8px; flex-shrink: 0; }
+.orbit-message { margin: 8px 20px; }
+.orbit-action {
+  min-height: 36px; margin: 0; padding: 7px 10px;
+  background-color: rgb(252, 248, 250); color: rgb(25, 16, 23);
+  border-width: 1px; border-color: rgb(155, 139, 147); border-radius: 5px;
+  white-space: normal; flex-shrink: 0; font-size: 12px;
+}
+.orbit-action:hover { background-color: rgb(241, 233, 237); }
+.orbit-action:active { background-color: rgb(229, 214, 221); }
+.orbit-action:focus { border-color: rgb(119, 38, 65); border-width: 2px; }
+.orbit-action:disabled { opacity: 0.5; }
+.orbit-tool { align-self: flex-start; margin-bottom: 8px; }
+.orbit-command-help, .orbit-command-filename-help { border-color: rgba(0, 0, 0, 0); color: rgb(100, 82, 91); padding-left: 0; }
+.orbit-inline-action { border-color: rgba(0, 0, 0, 0); color: rgb(100, 82, 91); background-color: rgba(0, 0, 0, 0); }
+.orbit-command-help { align-self: center; margin: 0 0 0 6px; min-height: 32px; max-width: 92px; padding: 4px 6px; }
+.orbit-actions { flex-direction: row; flex-wrap: wrap; flex-shrink: 0; }
+.orbit-actions > .orbit-action { flex-grow: 1; flex-basis: 40%; min-width: 0; margin: 0 4px 6px 0; }
+.orbit-footer { flex-shrink: 0; border-top-width: 1px; border-top-color: rgb(225, 215, 220); padding: 12px 16px 10px 20px; background-color: rgb(252, 248, 250); }
+.orbit-summary { white-space: normal; font-size: 12px; margin: 0 0 10px; color: rgb(100, 82, 91); }
+.orbit-render-actions > .orbit-action { min-height: 44px; margin-bottom: 0; }
+.orbit-primary { background-color: rgb(64, 38, 48); color: rgb(250, 250, 250); border-color: rgb(64, 38, 48); }
+.orbit-primary:hover { background-color: rgb(86, 45, 61); }
+.orbit-primary:active { background-color: rgb(119, 38, 65); }
+.orbit-output { flex-shrink: 0; }
+.orbit-note-filename-preview { margin-top: 0; padding: 8px 10px; border-left-width: 0; border-radius: 4px; background-color: rgb(241, 233, 237); }
+.orbit-defaults .orbit-command-save-default { margin-top: 8px; }
+.orbit-preset-save > .unity-foldout__toggle:focus { border-width: 1px; border-color: rgb(119, 38, 65); }
+.orbit-queue-item { margin-top: 12px; padding-bottom: 8px; border-bottom-width: 1px; border-bottom-color: rgb(225, 215, 220); flex-shrink: 0; }
+.orbit-queue-add { margin-top: 12px; }

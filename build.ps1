@@ -1,6 +1,7 @@
 param(
     [string]$GameDir = 'L:\SteamLibrary\steamapps\common\A Dance of Fire and Ice',
     [string]$MSBuildPath,
+    [string]$UnityEditor = 'C:\Program Files\Unity\Hub\Editor\6000.3.25f1\Editor\Unity.exe',
     [switch]$Copy
 )
 
@@ -89,6 +90,8 @@ if (!$MSBuildPath -or !(Test-Path -LiteralPath $MSBuildPath)) {
 if (!(Test-Path -LiteralPath "$GameDir/A Dance of Fire and Ice_Data/Managed/Assembly-CSharp.dll")) {
     throw 'Pass -GameDir with your ADOFAI installation.'
 }
+
+& "$PSScriptRoot/OneJSRuntime/prepare.ps1" -UnityEditor $UnityEditor
 
 & $MSBuildPath `
     OrbitRender.sln `

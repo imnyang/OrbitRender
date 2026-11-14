@@ -20,7 +20,6 @@ namespace OrbitRender.Renderer
         public AudioCodec? AudioCodec;
         public bool? ShowRenderPreview;
         public bool? NoPreview;
-        public bool? UseRustRenderer;
         public FrameBufferPolicy? BufferPolicy;
         public bool? BgaMode;
         public bool? ShowPlanetRings;

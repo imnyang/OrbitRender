@@ -209,8 +209,6 @@ filename-template-error = Error de sintaxis en el nombre de archivo: {0}
 filename-help-close = Cerrar
 credit-author = Creado por {0}
 audio-codec = Códec de audio
-use-rust-renderer = Usar versión experimental de Rust
-rust-renderer-help = Compatible con Direct3D 11 / NVIDIA H.264 de 8 bits. Usa FFmpeg si no está disponible.
 
 notice-title = Aviso
 notice-error-title = Error de renderizado
@@ -277,3 +275,16 @@ field-prores-container = ProRes requiere Automático (MOV), MOV o MKV. Elige un 
 field-ffv1-container = FFV1 requiere MKV. Elige un formato de salida compatible.
 lossless = Sin pérdidas
 field-ts-container = MPEG-TS requiere H.264 o H.265. Elige otro códec o formato de salida.
+
+export-save-default = Guardar valores predeterminados
+export-defaults-saved = Configuración predeterminada guardada.
+audio-gain-invalid = Introduce un volumen entre -60 y 12 dB.
+export-queue-empty = No hay tareas de renderizado en la cola.
+export-section-video = Vídeo
+export-section-output = Archivo de salida
+export-section-performance = Renderizado
+export-tab-output = Salida
+export-section-gameplay = Juego
+export-section-recovery = Recuperación de audio
+export-section-defaults = Valores predeterminados
+export-section-storage = Almacenamiento

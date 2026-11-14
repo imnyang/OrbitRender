@@ -45,7 +45,7 @@ ADOFAI 에디터에서 커스텀 레벨을 열고 `File → Export Video`를 선
 
 내보내기 화면에서 전체·선택 구간의 예상 영상 용량, 임시 파일을 포함한 필요 공간과 디스크 여유 공간을 확인할 수 있습니다. 재생 타이밍이 확정되면 공간을 다시 검사합니다. ProRes 용량은 보수적인 추정치이며 실제 크기를 보장하지 않습니다.
 
-고급 설정의 FFmpeg 프레임 버퍼는 절약(64 MiB), 기본(256 MiB), 처리량 우선(512 MiB)을 지원합니다. CPU 프레임 풀 예산이며 GPU·Rust 네이티브 인코더 메모리는 별도입니다. 한 프레임이 예산보다 크면 최소 한 장을 사용합니다.
+고급 설정의 FFmpeg 프레임 버퍼는 절약(64 MiB), 기본(256 MiB), 처리량 우선(512 MiB)을 지원합니다. CPU 프레임 풀 예산이며 GPU·인코더 메모리는 별도입니다. 한 프레임이 예산보다 크면 최소 한 장을 사용합니다.
 
 영상 인코딩 완료 후 오디오 결합에 실패하면 중간 영상, WAV와 `.recovery.json` 파일을 보존합니다. 오류 창의 **오디오 결합 다시 시도**를 누르거나, 재실행 후 내보내기 고급 설정에서 복구 파일을 선택하세요. 파일 묶음을 같은 폴더에 유지해야 하며, 복구 성공 시 중간 파일은 정리됩니다. 기존 최종 영상은 덮어쓰지 않습니다.
 
@@ -63,7 +63,6 @@ ADOFAI 에디터에서 커스텀 레벨을 열고 `File → Export Video`를 선
 
 `./build.ps1` 또는 `GAME_DIR="게임 설치 경로" bash ./build.sh`로 빌드합니다. Rider에서 빌드해도 저장소의 `Build/` 폴더에 `OrbitRender-yyyyMMdd-HHmmss-fff.zip`이 자동 생성됩니다. ZIP 최상위에 모드 DLL, `Info.json`, Native DLL이 포함되고 라이선스 파일은 `docs/`에 모입니다. Native DLL은 빌드 출력에서도 모드 루트에 배치됩니다. 번역 파일은 모드 DLL에 내장되므로 ZIP에 별도로 넣지 않습니다.
 
-Windows에서는 저장소 옆의 `../OrbitRender.rs`가 있으면 Cargo로 Native DLL도 Release 빌드하여 ZIP과 모드 출력 루트에 포함합니다. Rust 툴체인과 MSVC 빌드 도구가 필요합니다. 다른 위치는 MSBuild의 `/p:NativeProjectDirectory="경로"`로 지정할 수 있습니다.
 
 ## License
 

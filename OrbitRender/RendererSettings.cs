@@ -142,8 +142,6 @@ namespace OrbitRender
         [Draw("Show render preview", DrawType.Toggle)]
         public bool ShowRenderPreview = true;
 
-        [Draw("Use Rust experimental version", DrawType.Toggle)]
-        public bool UseRustRenderer = false;
 
         [Draw(DrawType.Ignore)]
         public OrbitRender.Renderer.FrameBufferPolicy BufferPolicy = OrbitRender.Renderer.FrameBufferPolicy.Balanced;
@@ -283,7 +281,6 @@ namespace OrbitRender
             AudioGainDb = 0f;
             AudioCodec = AudioCodec.Auto;
             ShowRenderPreview = true;
-            UseRustRenderer = false;
             BufferPolicy = OrbitRender.Renderer.FrameBufferPolicy.Balanced;
             BgaMode = false;
             ShowPlanetRings = true;

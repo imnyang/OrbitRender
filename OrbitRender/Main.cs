@@ -87,6 +87,7 @@ namespace OrbitRender
                 entry.OnUnload = mod =>
                 {
                     ExportVideoDialog.CloseDialog();
+                    OneJsOverlay.Dispose();
                     NoticeModal.Close();
                     AudioPreview.Stop();
                     RendererController.Instance?.StopAndClean();

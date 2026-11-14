@@ -209,8 +209,6 @@ completion-shortcuts = Space / K   재생 · 일시정지\n← / →   5초 이�
 completion-player-hint = Space  재생 · 일시정지   ·   ← / →  탐색   ·   , / .  정지 중 프레임 이동
 completion-frame = 프레임 {0:N0}
 audio-codec = 오디오 코덱
-use-rust-renderer = Rust 시험 버전 사용
-rust-renderer-help = Direct3D 11 / NVIDIA H.264 8-bit 지원. 사용 불가 시 FFmpeg로 전환합니다.
 
 notice-title = 알림
 notice-error-title = 렌더 오류
@@ -277,3 +275,16 @@ field-prores-container = ProRes는 자동(MOV), MOV 또는 MKV가 필요합니�
 field-ffv1-container = FFV1은 MKV가 필요합니다. 출력 형식을 바꿔주세요.
 lossless = 무손실
 field-ts-container = MPEG-TS는 H.264 또는 H.265가 필요합니다. 코덱이나 출력 형식을 바꿔주세요.
+
+export-save-default = 기본 설정으로 저장
+export-defaults-saved = 기본 설정을 저장했습니다.
+audio-gain-invalid = 볼륨은 -60부터 12 dB까지 입력하세요.
+export-queue-empty = 등록된 렌더 작업이 없습니다.
+export-section-video = 영상
+export-section-output = 출력 파일
+export-section-performance = 렌더링
+export-tab-output = 출력
+export-section-gameplay = 게임플레이
+export-section-recovery = 오디오 복구
+export-section-defaults = 기본 설정
+export-section-storage = 저장 공간

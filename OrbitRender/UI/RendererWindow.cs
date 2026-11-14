@@ -29,7 +29,6 @@ namespace OrbitRender.UI
             if (renderer == null || !Main.Enabled || ExportVideoDialog.IsOpen)
             {
                 Hide();
-                ExportVideoDialog.Refresh(renderer);
                 return;
             }
             var nextMode = FfmpegInstaller.IsInstallPromptVisible ? 1

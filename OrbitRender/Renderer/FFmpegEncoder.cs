@@ -40,18 +40,14 @@ namespace OrbitRender.Renderer
         private Thread writer;
         private bool started;
         private readonly RawVideoPixelFormat rawPixelFormat;
-        private readonly string executable, output;
-        private readonly int fps;
-        internal NativeNvencEncoder NativeBackend { get; private set; }
-        internal string NativeBitstreamPath => output + ".nvenc.h264";
         private volatile Exception failure;
         private bool disposed;
-        public long WrittenFrames => NativeBackend != null ? NativeBackend.WrittenFrames : Interlocked.Read(ref written);
-        public double WriteSeconds => NativeBackend != null ? NativeBackend.WriteSeconds : Interlocked.Read(ref writeTicks) / (double)Stopwatch.Frequency;
-        public int QueueDepth => NativeBackend != null ? NativeBackend.QueueDepth : work.Count;
-        public int PeakQueueDepth => NativeBackend != null ? NativeBackend.PeakQueueDepth : Volatile.Read(ref peakQueueDepth);
+        public long WrittenFrames => Interlocked.Read(ref written);
+        public double WriteSeconds => Interlocked.Read(ref writeTicks) / (double)Stopwatch.Frequency;
+        public int QueueDepth => work.Count;
+        public int PeakQueueDepth => Volatile.Read(ref peakQueueDepth);
         public int BufferCapacity => work.BoundedCapacity;
-        public long RepeatedFrames => NativeBackend != null ? NativeBackend.RepeatedFrames : Interlocked.Read(ref repeatedFrames);
+        public long RepeatedFrames => Interlocked.Read(ref repeatedFrames);
         internal RawVideoPixelFormat RawPixelFormat => rawPixelFormat;
         internal int BytesPerPixel => rawPixelFormat == RawVideoPixelFormat.Rgb24 ? 3 : 4;
         internal int FrameByteCount { get; }
@@ -87,14 +83,14 @@ namespace OrbitRender.Renderer
 
         internal FFmpegEncoder(string executable, string output, int width, int height, int fps, int bitrateMbps,
             string preset, bool fastStart, string codec, string pixelFormat, RawVideoPixelFormat rawPixelFormat,
-            bool deferStart = false, FrameBufferPolicy bufferPolicy = FrameBufferPolicy.Balanced,
+            FrameBufferPolicy bufferPolicy = FrameBufferPolicy.Balanced,
             ProResProfile proResProfile = ProResProfile.HQ, int? bitrateKbps = null)
             : this(executable, output, width, height, fps, bitrateKbps ?? bitrateMbps * 1000, preset, false, fastStart,
-                codec, pixelFormat, rawPixelFormat, deferStart, bufferPolicy, proResProfile) { }
+                codec, pixelFormat, rawPixelFormat, bufferPolicy, proResProfile) { }
 
         private FFmpegEncoder(string executable, string output, int width, int height, int fps, int bitrateKbps,
             string preset, bool legacyCrf, bool fastStart, string codec, string pixelFormat,
-            RawVideoPixelFormat rawPixelFormat, bool deferStart = false, FrameBufferPolicy bufferPolicy = FrameBufferPolicy.Balanced,
+            RawVideoPixelFormat rawPixelFormat, FrameBufferPolicy bufferPolicy = FrameBufferPolicy.Balanced,
             ProResProfile proResProfile = ProResProfile.HQ)
         {
             if (string.IsNullOrWhiteSpace(executable)) throw new FileNotFoundException("FFmpeg executable was not configured.");
@@ -124,9 +120,6 @@ namespace OrbitRender.Renderer
             if (!Enum.IsDefined(typeof(RawVideoPixelFormat), rawPixelFormat))
                 rawPixelFormat = RawVideoPixelFormat.Rgba32;
             this.rawPixelFormat = rawPixelFormat;
-            this.executable = executable;
-            this.output = output;
-            this.fps = fps;
             bool isHardwareEncoder = VideoCodecCatalog.IsHardwareEncoder(codec);
             if (isProRes) pixelFormat = VideoCodecCatalog.PixelFormat(VideoCodec.ProRes,
                 VideoBitDepth.Ten, proResProfile, codec);
@@ -172,10 +165,10 @@ namespace OrbitRender.Renderer
                     if (stderr.Length > 16384) stderr.Remove(0, stderr.Length - 16384);
                 }
             };
-            if (!deferStart) StartFallback();
+            StartEncoder();
         }
 
-        private void StartFallback()
+        private void StartEncoder()
         {
             if (started) return;
             if (disposed) throw new ObjectDisposedException(nameof(FFmpegEncoder));
@@ -221,28 +214,12 @@ namespace OrbitRender.Renderer
 
         public void Check()
         {
-            if (NativeBackend != null) { var depth = NativeBackend.QueueDepth; return; }
-            StartFallback();
+            StartEncoder();
             if (failure != null) throw new IOException("FFmpeg input failed: " + ErrorText(), failure);
             if (process.HasExited) throw new IOException("FFmpeg exited (" + process.ExitCode + "): " + ErrorText());
         }
         private string ErrorText() { lock (stderr) return stderr.ToString(); }
         public bool TryRent(out Frame frame) { Check(); return free.TryTake(out frame); }
-        internal void EnableNative(NativeNvencEncoder native)
-        {
-            if (NativeBackend != null || WrittenFrames != 0 || work.Count != 0)
-                throw new InvalidOperationException("Native encoding must be selected before frame zero.");
-            work.CompleteAdding();
-            if (started)
-            {
-                if (!writer.Join(5000)) throw new TimeoutException("Cannot stop the unused FFmpeg input worker.");
-                AbortProcess();
-                if (!process.WaitForExit(5000)) throw new TimeoutException("Cannot stop the unused FFmpeg encoder.");
-                if (File.Exists(output)) File.Delete(output);
-            }
-            while (free.TryTake(out var unused)) { }
-            NativeBackend = native;
-        }
         public Frame Rent()
         {
             var timeout = Stopwatch.StartNew();
@@ -500,7 +477,6 @@ namespace OrbitRender.Renderer
         }
         public void Finish(long expectedFrames)
         {
-            if (NativeBackend != null) { NativeBackend.Finish(expectedFrames, executable, output, fps); return; }
             Check();
             work.CompleteAdding();
             if (!writer.Join(30000)) { AbortProcess(); throw new TimeoutException("FFmpeg input did not finish."); }
@@ -613,7 +589,6 @@ namespace OrbitRender.Renderer
         {
             if (disposed) return;
             disposed = true;
-            NativeBackend?.Dispose();
             work.CompleteAdding();
             AbortProcess();
             // Killing the child is not synchronous. Wait for it to release the
