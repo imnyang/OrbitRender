@@ -1,6 +1,9 @@
 using UnityEngine;
+using OrbitRender.Core;
+using OrbitRender.Core.Settings;
+using OrbitRender.UI.Toolkit;
 
-namespace OrbitRender.UI
+namespace OrbitRender.UI.Settings
 {
     internal static class ModSettingsWindow
     {

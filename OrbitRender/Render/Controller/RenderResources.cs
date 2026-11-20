@@ -1,7 +1,8 @@
 using System;
 using System.IO;
+using OrbitRender.Core.Formats;
 
-namespace OrbitRender.Renderer
+namespace OrbitRender.Render.Controller
 {
     public enum FrameBufferPolicy { LowMemory, Balanced, Throughput }
 

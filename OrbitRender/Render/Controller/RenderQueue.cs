@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using OrbitRender.Ipc.Generated;
+using OrbitRender.Render.Capture;
 
-namespace OrbitRender.Renderer
+namespace OrbitRender.Render.Controller
 {
     internal enum QueueItemState { Pending, Running, Completed, Failed, Cancelled }
 

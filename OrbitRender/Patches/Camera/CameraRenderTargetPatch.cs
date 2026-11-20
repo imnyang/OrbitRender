@@ -1,6 +1,6 @@
 using HarmonyLib;
-using OrbitRender.Renderer;
 using UnityEngine;
+using OrbitRender.Render.Controller;
 
 namespace OrbitRender.Patches
 {

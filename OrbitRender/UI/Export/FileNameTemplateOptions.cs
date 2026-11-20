@@ -1,6 +1,7 @@
 using System.Linq;
+using OrbitRender.Core;
 
-namespace OrbitRender.UI
+namespace OrbitRender.UI.Export
 {
     internal static class FileNameTemplateOptions
     {

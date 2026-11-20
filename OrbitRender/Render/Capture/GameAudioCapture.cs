@@ -3,8 +3,9 @@ using System.IO;
 using System.Text;
 using Unity.Collections;
 using UnityEngine;
+using OrbitRender.Core.Formats;
 
-namespace OrbitRender.Renderer
+namespace OrbitRender.Render.Capture
 {
     internal sealed class GameAudioCapture : IDisposable
     {

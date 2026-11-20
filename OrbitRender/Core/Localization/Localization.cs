@@ -6,7 +6,7 @@ using System.Reflection;
 using System.Text;
 using UnityEngine;
 
-namespace OrbitRender
+namespace OrbitRender.Core
 {
     internal static class Localization
     {

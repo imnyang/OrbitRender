@@ -1,8 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using OrbitRender.Core.Settings;
 
-namespace OrbitRender
+namespace OrbitRender.Core.Formats
 {
     internal static class ExportFileName
     {

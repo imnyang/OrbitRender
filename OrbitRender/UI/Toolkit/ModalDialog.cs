@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
 
-namespace OrbitRender.UI
+namespace OrbitRender.UI.Toolkit
 {
     // Shared shell for every modal: dimmer, panel, title, scrolling body, footer
     // buttons and keyboard handling. Individual modals only describe their

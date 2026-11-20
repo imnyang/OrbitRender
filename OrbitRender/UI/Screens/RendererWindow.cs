@@ -2,9 +2,13 @@ using System;
 using System.IO;
 using UnityEngine;
 using UnityEngine.UIElements;
-using OrbitRender.Renderer;
+using OrbitRender.Core;
+using OrbitRender.Ipc.Generated;
+using OrbitRender.Render.Controller;
+using OrbitRender.UI.Export;
+using OrbitRender.UI.Toolkit;
 
-namespace OrbitRender.UI
+namespace OrbitRender.UI.Screens
 {
     // Render progress, encoder confirmation, installer prompt and the completion
     // screen. A surface is built once per mode/state and then only its text and

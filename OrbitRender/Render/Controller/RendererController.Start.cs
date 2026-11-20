@@ -1,0 +1,328 @@
+using System;
+using System.Collections;
+using System.Collections.Concurrent;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using HarmonyLib;
+using UnityEngine;
+using UnityEngine.Networking;
+using UnityEngine.Video;
+using OrbitRender.Patches;
+using OrbitRender.Core;
+using OrbitRender.Core.Formats;
+using OrbitRender.Core.Settings;
+using OrbitRender.Ipc.Generated;
+using OrbitRender.Render.Capture;
+using OrbitRender.Render.Diagnostics;
+using OrbitRender.Render.Encoders;
+using OrbitRender.Render.Hosting;
+using OrbitRender.Render.Jobs;
+using OrbitRender.Render.Recovery;
+using OrbitRender.Render.State;
+using OrbitRender.Renderer;
+using TUFReplayRenderer.Replay;
+
+namespace OrbitRender.Render.Controller
+{
+    public sealed partial class RendererController
+    {
+        public void StartRender()
+        {
+            StartRender(null);
+        }
+
+        internal void StartRender(RenderRequestOptions requestOptions)
+        {
+            if (Busy || !Main.Enabled) return;
+            try { PrepareRenderRequest(requestOptions); }
+            catch (Exception ex) { Fail(ex); }
+        }
+
+        private void PrepareRenderRequest(RenderRequestOptions requestOptions)
+        {
+            replayHost = requestOptions?.HostedReplay;
+            fireColorForRun = requestOptions?.FirePlanetColor; iceColorForRun = requestOptions?.IcePlanetColor;
+            replayRequest = replayHost?.Request;
+            // The host validates the level hash; media can still vanish while the job waits.
+            replayRequest?.ValidateMedia();
+            replayMusicScheduled = false;
+            Presenter.StopAudioPreview();
+            if (!Main.IsBatchMode && FfmpegInstaller.IsDownloading)
+            {
+                Message = FfmpegInstaller.StatusMessage;
+                ShowToast(Message, 5f, false);
+                return;
+            }
+            if (!Main.IsBatchMode && FfmpegInstaller.IsAwaitingConsent)
+            {
+                Message = Localization.Get("ffmpeg-installation-requires-your-confirmation-before-r");
+                activeRpcJob?.Fail(Message);
+                activeRpcJob = null;
+                ShowToast(Message, 8f, false);
+                return;
+            }
+            State = RenderState.Preparing;
+            diagnosticStage = "encoder preflight";
+            lastFailureReport = null;
+            ConflictModIds = new string[0];
+            HasTimingCompatibilityFailure = false;
+            CompletionVisible = false;
+            cancellation = false;
+            CapturedFrames = TotalFrames = 0;
+            OutputPath = ""; partialPath = null; preserveRecovery = false; recoveryManifest = null;
+            audioPath = audioEncodedPath = muxPath = null;
+            renderTimer.Reset();
+            nextProgressUpdateAt = 0;
+            CaptureWaitSeconds = 0;
+            ProgressPercentText = ProgressText = EtaText = SpeedText = "";
+            gameFrameTicks = 0;
+            preparationStartTicks = System.Diagnostics.Stopwatch.GetTimestamp();
+            preparationTicks = bgaTicks = ringTicks = textTicks = cameraBindTicks = 0;
+            previewUiTicks = progressUiTicks = peakWorkingSetBytes = 0;
+            finalizationTicks = 0;
+            totalRenderStartTicks = totalRenderTicks = 0;
+            tailExtensionFrames = 0;
+            timelineFramesForRun = 0;
+            selectionStartFrameForRun = selectionEndFrameForRun = 0;
+            encoderFallbackPending = false;
+            encoderFallbackReason = null;
+            ClearQueuedInput();
+            escapeHeldAt = -1;
+            forceCancelTriggered = false;
+            var settings = Main.Settings ?? new RendererSettings();
+            var chosenOutputDirectory = requestOptions?.OutputDirectory ?? activeRpcJob?.Options?.OutputDirectory;
+            outputDirectoryChosenForRun = chosenOutputDirectory != null;
+            outputDirectoryForRun = chosenOutputDirectory ?? settings.ResolveOutputDirectory();
+            noPreviewForRun = requestOptions?.NoPreview ?? activeRpcJob?.Options?.NoPreview ?? false;
+            showPreviewForRun = requestOptions?.ShowRenderPreview ?? settings.ShowRenderPreview;
+            bufferPolicyForRun = requestOptions?.BufferPolicy ?? FrameBufferPolicy.Balanced;
+            var rpcOptions = activeRpcJob != null ? activeRpcJob.Options : null;
+            bgaModeForRun = requestOptions?.BgaMode ?? rpcOptions?.BgaMode ?? settings.BgaMode;
+            showPlanetRingsForRun = requestOptions?.ShowPlanetRings ?? rpcOptions?.ShowPlanetRings
+                ?? settings.ShowPlanetRings;
+            showSongTitleForRun = requestOptions?.ShowSongTitle ?? rpcOptions?.ShowSongTitle
+                ?? settings.ShowSongTitle;
+            showCountdownForRun = requestOptions?.ShowCountdown ?? rpcOptions?.ShowCountdown
+                ?? settings.ShowCountdown;
+            showResultTextForRun = requestOptions?.ShowResultText ?? rpcOptions?.ShowResultText
+                ?? settings.ShowResultText;
+            showHitJudgmentsForRun = requestOptions?.ShowHitJudgments ?? rpcOptions?.ShowHitJudgments
+                ?? settings.ShowHitJudgments;
+            showModOverlayForRun = requestOptions?.ShowModOverlay ?? rpcOptions?.ShowModOverlay
+                ?? settings.ShowModOverlay;
+            showGameplayHudForRun = replayRequest != null || (requestOptions?.ShowAllGameplayHud ?? settings.ShowAllGameplayHud);
+            fileNameFormatForRun = requestOptions?.FileNameFormat ?? settings.FileNameFormat;
+            profile = settings.ResolveProfile(
+                requestOptions?.Preset ?? rpcOptions?.Preset,
+                requestOptions?.Width ?? rpcOptions?.Width,
+                requestOptions?.Height ?? rpcOptions?.Height,
+                requestOptions?.TargetFps ?? rpcOptions?.TargetFps,
+                requestOptions?.VideoFps ?? rpcOptions?.VideoFps,
+                requestOptions?.BitrateMbps ?? rpcOptions?.BitrateMbps,
+                requestOptions?.EndDelaySeconds ?? rpcOptions?.EndDelaySeconds,
+                requestOptions?.VideoCodec ?? rpcOptions?.VideoCodec,
+                requestOptions?.BitDepth ?? rpcOptions?.BitDepth,
+                requestOptions?.Encoding,
+                requestOptions?.Encoder, requestOptions?.Container, requestOptions?.AudioCodec ?? rpcOptions?.AudioCodec,
+                requestOptions?.ProResProfile ?? rpcOptions?.ProResProfile,
+                requestOptions?.BitrateMbps == null ? rpcOptions?.BitrateKbps : null);
+            Clock = new RenderClock(profile.TargetFps);
+            AudioSchedulePatch.ResetRuntimeState();
+            Message = Localization.FormatWithCurrentCulture("preparing-render", profile.Width, profile.Height, profile.TargetFps, profile.VideoFps, profile.BitrateMbps, profile.FfmpegCodec);
+            captureAudioForRun = activeRpcJob != null
+                ? activeRpcJob.CaptureAudio
+                : requestOptions?.CaptureAudio ?? settings.CaptureAudio;
+            audioGainDbForRun = RendererSettings.ClampAudioGainDb(
+                activeRpcJob != null ? activeRpcJob.Options?.AudioGainDb ?? settings.AudioGainDb
+                : requestOptions?.AudioGainDb ?? settings.AudioGainDb);
+            Main.Entry.Logger.Log("[Render] Render audio: capture=" + captureAudioForRun + ", gain="
+                + audioGainDbForRun.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)
+                + " dB.");
+            audioRealtimePacing = false;
+            audioPacingOrigin = 0.0;
+            latePlaySoundSchedules = 0;
+            openOutputFolderForRun = requestOptions?.OpenOutputFolder ?? settings.OpenOutputFolder;
+            selectionStartTileForRun = requestOptions?.SelectionStartTile;
+            selectionEndTileForRun = requestOptions?.SelectionEndTile;
+            if (selectionStartTileForRun.HasValue != selectionEndTileForRun.HasValue)
+            {
+                selectionStartTileForRun = null;
+                selectionEndTileForRun = null;
+            }
+            FFmpegPath = ResolveFfmpegExecutable(settings);
+            activeRpcJob?.SetState(RpcJobState.Preparing);
+            Message = Localization.Format("checking-value-encoder", profile.FfmpegCodec);
+            ShowToast(Message, 4f, false);
+            BeginEncoderPreflight();
+        }
+
+        private void BeginEncoderPreflight()
+        {
+            if (Interlocked.CompareExchange(ref encoderPreflightRunning, 1, 0) != 0) return;
+            var executable = FFmpegPath;
+            var checkProfile = profile;
+            try
+            {
+                if (!ThreadPool.QueueUserWorkItem(_ =>
+                {
+                    try
+                    {
+                        var success = FFmpegEncoder.TryValidateVideo(executable, checkProfile.BitrateMbps,
+                            checkProfile.FfmpegPreset, checkProfile.FfmpegCodec, checkProfile.PixelFormat,
+                            checkProfile.ContainerExtension, !captureAudioForRun, out var error, checkProfile.ProResProfile);
+                        encoderPreflightResults.Enqueue(new EncoderPreflightResult(success, error));
+                    }
+                    catch (Exception ex)
+                    {
+                        encoderPreflightResults.Enqueue(new EncoderPreflightResult(false, ex.Message));
+                    }
+                })) throw new InvalidOperationException("Could not start the encoder preflight.");
+            }
+            catch
+            {
+                Interlocked.Exchange(ref encoderPreflightRunning, 0);
+                throw;
+            }
+        }
+
+        private void ProcessEncoderPreflight()
+        {
+            if (Interlocked.CompareExchange(ref encoderPreflightRunning, 0, 0) == 0) return;
+            if (!encoderPreflightResults.TryDequeue(out var result)) return;
+            Interlocked.Exchange(ref encoderPreflightRunning, 0);
+            if (cancellation || State != RenderState.Preparing) return;
+            if (result.Success)
+            {
+                Main.Entry.Logger.Log("[Render] Encoder preflight passed: " + profile.FfmpegCodec
+                    + " (" + profile.PixelFormat + ").");
+                try { StartRenderCore(); }
+                catch (Exception ex) { Fail(ex); }
+                return;
+            }
+
+            var reason = string.IsNullOrEmpty(result.Error)
+                ? Localization.Get("ffmpeg-could-not-initialize-the-selected-encoder")
+                : result.Error;
+            if (VideoCodecCatalog.IsHardwareEncoder(profile.FfmpegCodec))
+            {
+                encoderFallbackPending = true;
+                encoderFallbackReason = reason;
+                State = RenderState.AwaitingConfirmation;
+                Message = Localization.Get("hardware-encoder-failed-use-software-encoder-for-this-r");
+                activeRpcJob?.SetState(RpcJobState.AwaitingConfirmation, reason);
+                ShowToast(Message, 30f, false);
+                Main.Entry.Logger.Error("[Render] Hardware encoder preflight failed: " + reason);
+            }
+            else
+            {
+                State = RenderState.Failed;
+                Message = Localization.Format("encoder-preflight-failed-value", reason);
+                activeRpcJob?.Fail(Message, "render_encoder_unavailable");
+                activeRpcJob = null;
+                ShowToast(Message, 10f, false);
+                Main.Entry.Logger.Error("[Render] " + Message);
+            }
+        }
+
+        private void StartRenderCore()
+        {
+            encoderFallbackPending = false;
+            totalRenderStartTicks = System.Diagnostics.Stopwatch.GetTimestamp();
+            routine = StartCoroutine(GuardedRun());
+        }
+
+        internal void ConfirmEncoderFallback()
+        {
+            if (!encoderFallbackPending || profile == null) return;
+            var definition = VideoCodecCatalog.Get(profile.VideoCodec);
+            profile = new RenderProfile(profile.Width, profile.Height, profile.TargetFps, profile.VideoFps, profile.BitrateMbps,
+                profile.FfmpegPreset, profile.EndDelaySeconds, definition.SoftwareEncoder,
+                profile.VideoCodec, profile.BitDepth, profile.Container, profile.AudioCodec, profile.ProResProfile,
+                profile.BitrateKbps);
+            encoderFallbackPending = false;
+            encoderFallbackReason = null;
+            State = RenderState.Preparing;
+            Message = Localization.Get("checking-software-encoder-for-this-render");
+            activeRpcJob?.SetState(RpcJobState.Preparing);
+            Main.Entry.Logger.Log("[Render] User approved one-render software fallback: " + profile.FfmpegCodec + ".");
+            ShowToast(Message, 4f, false);
+            try { BeginEncoderPreflight(); }
+            catch (Exception ex) { Fail(ex); }
+        }
+
+        internal void RejectEncoderFallback()
+        {
+            if (!encoderFallbackPending) return;
+            encoderFallbackPending = false;
+            encoderFallbackReason = null;
+            State = RenderState.Cancelled;
+            Message = Localization.Get("render-cancelled-hardware-encoder-was-unavailable");
+            activeRpcJob?.Cancel();
+            activeRpcJob = null;
+            ShowToast(Message, 8f, false);
+            Main.Entry.Logger.Log("[Render] " + Message);
+        }
+
+        public void Cancel()
+        {
+            Queue.Pause();
+            if (encoderFallbackPending)
+            {
+                RejectEncoderFallback();
+                return;
+            }
+            if (State == RenderState.Preparing && routine == null && Interlocked.CompareExchange(ref encoderPreflightRunning, 0, 0) != 0)
+            {
+                ForceCancel();
+                return;
+            }
+            if (Busy) cancellation = true;
+        }
+
+        internal void EnqueueRpcRender(RpcRenderRequest request)
+        {
+            if (request != null && request.Job != null) rpcCommands.Enqueue(request);
+        }
+
+        internal void EnqueueRpcCancel(RpcCancelRequest request)
+        {
+            if (request != null && !string.IsNullOrEmpty(request.JobId)) rpcCommands.Enqueue(request);
+        }
+
+        internal bool ToastVisible => Time.unscaledTime <= toastUntil;
+        internal bool CompletionVisible { get; private set; }
+
+        internal void DismissCompletion()
+        {
+            CompletionVisible = false;
+            toastUntil = float.NegativeInfinity;
+        }
+
+        internal void ShowToast(string text, float seconds, bool useGameNotification = true)
+        {
+            if (State == RenderState.Failed)
+            {
+                lastFailureReport = lastFailureReport ?? BuildDiagnosticReport(null);
+                Queue.Complete(QueueItemState.Failed, OutputPath, Message);
+            }
+            else if (State == RenderState.Cancelled) Queue.Complete(QueueItemState.Cancelled, OutputPath, Message);
+            ToastText = text ?? string.Empty;
+            toastUntil = Time.unscaledTime + Mathf.Max(0.5f, seconds);
+            if (!Main.IsBatchMode && (State == RenderState.Failed || State == RenderState.Cancelled
+                || (State != RenderState.Completed && !Busy && !FfmpegInstaller.IsInstallPromptVisible)))
+                Presenter.ShowNotice(ToastText, State == RenderState.Failed, (preserveRecovery || recoveryManifest != null) ? (Action)(() => RetryAudioMux(recoveryManifest ?? OutputPath + RenderRecovery.Suffix)) : null);
+        }
+        private void ShowProgressToast()
+        {
+            if (TotalFrames <= 0) return;
+            var progress = 100.0 * CapturedFrames / TotalFrames;
+            ProgressPercentText = Localization.FormatWithCurrentCulture("progress-percent", progress);
+            ProgressText = Localization.FormatWithCurrentCulture("progress-frames", CapturedFrames, TotalFrames, GenerationFps);
+            EtaText = Localization.FormatWithCurrentCulture("progress-eta", FormatDuration(EstimatedRemainingSeconds), FormatFinishTime(EstimatedRemainingSeconds));
+            SpeedText = Localization.FormatWithCurrentCulture("progress-speed", RenderSpeedMultiplier, FormatDuration(ElapsedSeconds));
+            ToastText = Localization.FormatWithCurrentCulture("progress-toast", progress, CapturedFrames, TotalFrames, GenerationFps, FormatDuration(EstimatedRemainingSeconds));
+            toastUntil = Time.unscaledTime + 1.0f;
+        }
+    }
+}

@@ -7,7 +7,7 @@ using System.Xml;
 using UnityEngine;
 using UnityModManagerNet;
 
-namespace OrbitRender.Renderer
+namespace OrbitRender.Render.Recovery
 {
     internal static class ConflictRecovery
     {

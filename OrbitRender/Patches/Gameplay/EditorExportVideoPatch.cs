@@ -2,8 +2,10 @@ using System;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.UI;
-using OrbitRender.Renderer;
-using OrbitRender.UI;
+using OrbitRender.Core;
+using OrbitRender.Render.Controller;
+using OrbitRender.UI.Export;
+using OrbitRender.UI.Modals;
 
 namespace OrbitRender.Patches
 {

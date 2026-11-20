@@ -2,7 +2,7 @@ using System;
 using System.Threading;
 using UnityEngine;
 
-namespace OrbitRender.Renderer
+namespace OrbitRender.Render.Capture
 {
     // The audio-thread callback copies the listener mix to an allocation-free SPSC ring buffer.
     internal sealed class AudioFilterCapture : MonoBehaviour

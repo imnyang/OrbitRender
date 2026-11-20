@@ -1,8 +1,11 @@
 using UnityEngine;
 using UnityEngine.UIElements;
-using OrbitRender.Renderer;
+using OrbitRender.Core;
+using OrbitRender.Render.Controller;
+using OrbitRender.Render.Recovery;
+using OrbitRender.UI.Toolkit;
 
-namespace OrbitRender.UI
+namespace OrbitRender.UI.Modals
 {
     internal static class NoticeModal
     {

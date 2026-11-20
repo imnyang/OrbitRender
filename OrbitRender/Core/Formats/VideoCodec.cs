@@ -1,6 +1,6 @@
 using System;
 
-namespace OrbitRender
+namespace OrbitRender.Core.Formats
 {
     public enum VideoCodec
     {

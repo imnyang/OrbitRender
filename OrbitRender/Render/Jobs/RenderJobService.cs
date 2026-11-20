@@ -5,8 +5,13 @@ using System.IO;
 using System.Linq;
 using Newtonsoft.Json;
 using OrbitRender;
+using OrbitRender.Core.Formats;
+using OrbitRender.Core.Settings;
+using OrbitRender.Ipc.Generated;
+using OrbitRender.Render.Controller;
+using OrbitRender.Render.Hosting;
 
-namespace OrbitRender.Renderer
+namespace OrbitRender.Render.Jobs
 {
     // Codes a hosted replay request or host can produce are in HostedReplayRequest.cs.
     internal static partial class RenderErrorCodes

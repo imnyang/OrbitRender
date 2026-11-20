@@ -1,4 +1,8 @@
-namespace OrbitRender.Renderer
+using OrbitRender.Core.Formats;
+using OrbitRender.Core.Settings;
+using OrbitRender.Render.Hosting;
+
+namespace OrbitRender.Render.Controller
 {
     // Per-render values selected from the editor's Export Video dialog.
     // Nullable fields deliberately fall back to the normal UMM settings.

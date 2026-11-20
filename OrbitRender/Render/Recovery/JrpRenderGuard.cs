@@ -2,7 +2,7 @@ using System;
 using System.Linq;
 using HarmonyLib;
 
-namespace OrbitRender.Renderer
+namespace OrbitRender.Render.Recovery
 {
     internal sealed class JrpRenderGuard : IDisposable
     {

@@ -4,8 +4,10 @@ using System.Net;
 using System.Text;
 using System.Threading;
 using Newtonsoft.Json;
+using OrbitRender.Core.Formats;
+using OrbitRender.Ipc.Generated;
 
-namespace OrbitRender.Renderer
+namespace OrbitRender.Render.Jobs
 {
     /// <summary>
     /// Optional loopback HTTP front end over <see cref="RenderJobService"/>.

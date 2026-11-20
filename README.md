@@ -61,7 +61,7 @@ ADOFAI 에디터에서 커스텀 레벨을 열고 `File → Export Video`를 선
 
 ## 빌드
 
-`./build.ps1` 또는 `GAME_DIR="게임 설치 경로" bash ./build.sh`로 빌드합니다. Rider에서 빌드해도 저장소의 `Build/` 폴더에 `OrbitRender-yyyyMMdd-HHmmss-fff.zip`이 자동 생성됩니다. ZIP 최상위에 모드 DLL, `Info.json`, Native DLL이 포함되고 라이선스 파일은 `docs/`에 모입니다. Native DLL은 빌드 출력에서도 모드 루트에 배치됩니다. 번역 파일은 모드 DLL에 내장되므로 ZIP에 별도로 넣지 않습니다.
+`./build.ps1` 또는 `GAME_DIR="게임 설치 경로" bash ./build.sh`로 빌드합니다. Rider에서 빌드해도 저장소의 `Build/` 폴더에 `OrbitRender-yyyyMMdd-HHmmss-fff.zip`이 자동 생성됩니다. ZIP 최상위에 모드 DLL, `Info.json`, UI 번들이 포함되고 라이선스 파일은 `docs/`에 모입니다. 번역 파일은 모드 DLL에 내장되므로 ZIP에 별도로 넣지 않습니다.
 
 
 ## License

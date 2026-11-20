@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using UnityEngine;
 
-namespace OrbitRender.Renderer
+namespace OrbitRender.Render.State
 {
     // BGA mode keeps the level's camera, timing, background and decorations,
     // while hiding the gameplay-only visuals that should not be baked into a

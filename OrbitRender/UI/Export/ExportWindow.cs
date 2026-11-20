@@ -1,0 +1,402 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Newtonsoft.Json;
+using UnityEngine;
+using UnityEngine.UIElements;
+using OrbitRender.Core;
+using OrbitRender.Core.Settings;
+using OrbitRender.Render.Controller;
+using OrbitRender.UI.Modals;
+using OrbitRender.UI.Toolkit;
+
+namespace OrbitRender.UI.Export
+{
+    internal sealed class ExportToolkitHost : MonoBehaviour
+    {
+        private static readonly HashSet<string> collapsed = new HashSet<string>();
+
+        internal UiRoot Ui { get; private set; }
+        private VisualElement root, sidebar;
+        private ExportOverlaySession session;
+        private Action pending;
+        private int openedFrame;
+        private string actionSignature, encoderSignature;
+        private float nextEncoderRefresh;
+        private bool redrawAfterModal;
+        private Label tooltip;
+
+        internal bool PointerOverSidebar => sidebar != null && root.panel != null
+            && sidebar.worldBound.Contains(RuntimePanelUtils.ScreenToPanel(root.panel,
+                new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y)));
+
+        internal void Initialize(scnEditor editor, UiRoot ui)
+        {
+            Ui = ui; root = ui.Root;
+            root.AddToClassList("overlay");
+            session = new ExportOverlaySession(editor,
+                options => pending = () => RendererController.Instance?.StartRender(options),
+                () => pending = () => RendererController.Instance?.StartRenderQueue(),
+                file => pending = () => RendererController.Instance?.RetryAudioMux(file));
+            openedFrame = Time.frameCount;
+            Draw();
+        }
+
+        private void Send(object command)
+        {
+            session.Dispatch(JsonConvert.SerializeObject(command));
+            var view = session.View();
+            if (view.messageIsError) ErrorToast.Show(view.message);
+            root.schedule.Execute(Draw);
+        }
+
+        // Typing and dragging update the session without rebuilding the panel,
+        // which would drop keyboard focus mid-edit.
+        private void Edit(string key, object value) =>
+            session.Dispatch(JsonConvert.SerializeObject(new { action = ExportActions.Field, key, value }));
+
+        private Button ActionButton(string label, string action, bool disabled = false, string id = null)
+        {
+            var button = new Button(() => Send(new { action, id })) { text = label };
+            button.SetEnabled(!disabled);
+            return button;
+        }
+
+        private void Draw()
+        {
+            if (session == null) return;
+            var view = session.View();
+            root.Clear();
+            root.pickingMode = PickingMode.Ignore;
+            var card = UiToolkit.Div("sidebar"); sidebar = card;
+            root.Add(card);
+
+            var header = UiToolkit.Div("header"); card.Add(header);
+            if (UiToolkit.Logo != null) header.Add(new Image { image = UiToolkit.Logo, scaleMode = ScaleMode.ScaleToFit }.With("logo"));
+            header.Add(UiToolkit.Text("OrbitRender", "brand"));
+
+            var tabs = UiToolkit.Div("tabs"); card.Add(tabs);
+            for (var i = 0; i < view.tabs.Length; i++)
+            {
+                var index = i;
+                var tab = new Button(() => Send(new { action = ExportActions.Tab, value = index })) { text = view.tabs[i] };
+                if (i == view.tab) tab.AddToClassList("selected");
+                tabs.Add(tab);
+            }
+
+            var scroll = new ScrollView(); scroll.AddToClassList("fields"); card.Add(scroll);
+            VisualElement section = null;
+            string lastSection = null;
+            for (var i = 0; i < view.controls.Length; i++)
+            {
+                var control = view.controls[i];
+                // Folded into the volume row below.
+                if (control.key == "AudioGainDb" || control.key == "audio-percent" || control.key == "audio-preview") continue;
+                var group = SectionFor(control.key, view);
+                if (group != lastSection) { section = Section(scroll, group); lastSection = group; }
+                if (control.key == "Width" && i + 1 < view.controls.Length && view.controls[i + 1].key == "Height")
+                { AddSizeRow(section, control, view.controls[i + 1]); i++; continue; }
+                if (control.key == "AudioGainSlider")
+                { AddVolumeRow(section, control, Find(view.controls, "audio-preview")); continue; }
+                AddControl(section, control);
+            }
+            foreach (var item in view.queue) DrawQueueItem(scroll, view, item);
+
+            actionSignature = view.actions[0].action;
+            if (view.tab == 0)
+            {
+                var output = Section(scroll, view.sectionLabels[3]);
+                foreach (var control in view.footer)
+                    if (control.kind == "note" || control.kind == "toggle") AddControl(output, control);
+                if (view.footer.Any(field => !string.IsNullOrEmpty(field.error)))
+                    scroll.schedule.Execute(() => scroll.ScrollTo(output));
+                DrawOutputFooters(card, view);
+            }
+            DrawActionFooter(card, view);
+            root.Add(UiToolkit.Div("viewport").WithPicking(PickingMode.Ignore));
+        }
+
+        private static ExportControl Find(ExportControl[] controls, string key) => controls.FirstOrDefault(c => c.key == key);
+
+        // Collapsible group. Collapsed groups stay collapsed across redraws.
+        private static VisualElement Section(VisualElement parent, string title)
+        {
+            var section = UiToolkit.Div("section"); parent.Add(section);
+            if (collapsed.Contains(title)) section.AddToClassList("collapsed");
+            var header = UiToolkit.Div("section-header"); section.Add(header);
+            var chevron = UiToolkit.Div("section-chevron");
+            chevron.style.backgroundImage = new StyleBackground(UiIcons.Down);
+            chevron.pickingMode = PickingMode.Ignore;
+            header.Add(chevron);
+            header.Add(UiToolkit.Text(title, "section-title").WithPicking(PickingMode.Ignore));
+            header.RegisterCallback<ClickEvent>(_ => {
+                if (section.ClassListContains("collapsed")) { section.RemoveFromClassList("collapsed"); collapsed.Remove(title); }
+                else { section.AddToClassList("collapsed"); collapsed.Add(title); }
+            });
+            var content = UiToolkit.Div("section-content"); section.Add(content);
+            return content;
+        }
+
+        private void DrawQueueItem(VisualElement scroll, ExportView view, ExportQueueRow item)
+        {
+            var entry = UiToolkit.Div("queue-item"); scroll.Add(entry);
+            entry.Add(UiToolkit.Text(item.caption, "queue-caption"));
+            if (!string.IsNullOrEmpty(item.error)) entry.Add(UiToolkit.Text(item.error, "error"));
+            var buttons = UiToolkit.Div("queue-actions"); entry.Add(buttons);
+            if (item.movable) { buttons.Add(ActionButton(view.queueLabels[0], ExportActions.QueueUp, false, item.id)); buttons.Add(ActionButton(view.queueLabels[1], ExportActions.QueueDown, false, item.id)); }
+            if (item.removable) buttons.Add(ActionButton(view.queueLabels[2], ExportActions.QueueRemove, false, item.id));
+            if (item.canOpen) buttons.Add(ActionButton(view.queueLabels[3], ExportActions.QueueOpen, false, item.id));
+        }
+
+        // Output folder and file name sit in their own footers, as in the design.
+        private void DrawOutputFooters(VisualElement card, ExportView view)
+        {
+            var folder = Find(view.footer, "OutputDirectory"); var browse = Find(view.footer, "browse-output");
+            var name = Find(view.footer, "FileNameFormat"); var container = Find(view.footer, "Container");
+            var first = Footer(card); var folderRow = FooterRow(first);
+            if (folder != null)
+            {
+                var field = UiToolkit.Div("footer-field");
+                if (UiToolkit.Folder != null)
+                    field.Add(new Image { image = UiToolkit.Folder, scaleMode = ScaleMode.ScaleToFit }.With("footer-icon"));
+                field.Add(BoundText(folder, "footer-text"));
+                folderRow.Add(field);
+            }
+            if (browse != null) folderRow.Add(ActionButton(browse.label, browse.action, browse.disabled).With("footer-button"));
+            AddError(first, folder);
+            var second = Footer(card); var nameRow = FooterRow(second);
+            if (name != null) nameRow.Add(BoundText(name, "footer-input"));
+            if (container != null) nameRow.Add(SelectField(container).With("footer-select"));
+            AddError(second, name); AddError(second, container);
+        }
+
+        private void DrawActionFooter(VisualElement card, ExportView view)
+        {
+            var footer = Footer(card);
+            if (!view.messageIsError && !string.IsNullOrEmpty(view.message)) footer.Add(UiToolkit.Text(view.message, "message"));
+            var top = FooterRow(footer);
+            for (var i = 0; i < 2 && i < view.actions.Length; i++)
+            {
+                var action = view.actions[i];
+                var button = ActionButton(action.label, action.action, action.disabled);
+                if (action.action.StartsWith("render-", StringComparison.Ordinal)) button.AddToClassList("primary");
+                top.Add(button);
+            }
+            var bottom = FooterRow(footer);
+            if (view.tab != 0 && view.actions.Length > 2)
+                bottom.Add(ActionButton(view.actions[2].label, view.actions[2].action, view.actions[2].disabled));
+            bottom.Add(new Button(UiToolkitOverlay.Close) { text = view.closeLabel });
+        }
+
+        private static VisualElement Footer(VisualElement card) { var footer = UiToolkit.Div("footer"); card.Add(footer); return footer; }
+        private static VisualElement FooterRow(VisualElement footer) { var row = UiToolkit.Div("footer-row"); footer.Add(row); return row; }
+
+        private TextField BoundText(ExportControl control, string className)
+        {
+            var field = new TextField { value = Convert.ToString(control.value) ?? "", name = control.key };
+            field.AddToClassList(className);
+            field.RegisterValueChangedCallback(e => Edit(control.key, e.newValue));
+            return field;
+        }
+
+        private static void AddError(VisualElement parent, ExportControl control)
+        {
+            if (control != null && !string.IsNullOrEmpty(control.error)) parent.Add(UiToolkit.Text(control.error, "error"));
+        }
+
+        private static VisualElement LabeledRow(VisualElement labelCell, out VisualElement control)
+        {
+            var row = UiToolkit.Div("row");
+            row.Add(labelCell);
+            control = UiToolkit.Div("row-control"); row.Add(control);
+            return row;
+        }
+
+        private static VisualElement LabeledRow(string label, out VisualElement control) =>
+            LabeledRow(UiToolkit.Text(label, "row-label"), out control);
+
+        private void AddSizeRow(VisualElement parent, ExportControl width, ExportControl height)
+        {
+            var row = LabeledRow(width.label + " / " + height.label, out var control);
+            control.Add(BoundText(width, "size-input"));
+            control.Add(UiToolkit.Text("×", "size-x"));
+            control.Add(BoundText(height, "size-input"));
+            parent.Add(row);
+            AddError(parent, width); AddError(parent, height);
+        }
+
+        private static float DbToPercent(float db) => db <= RendererSettings.MinAudioGainDb ? 0f : Mathf.Pow(10f, db / 20f) * 100f;
+        private static string PercentText(float db) => DbToPercent(db).ToString("0.#", CultureInfo.InvariantCulture);
+
+        private void AddVolumeRow(VisualElement parent, ExportControl slider, ExportControl preview)
+        {
+            var cell = UiToolkit.Div("row-label volume-label");
+            cell.Add(UiToolkit.Text(slider.label, "volume-title"));
+            if (preview != null)
+            {
+                var play = new Button(() => Send(new { action = preview.action })); play.AddToClassList("volume-play");
+                var icon = UiToolkit.Div("volume-icon"); icon.pickingMode = PickingMode.Ignore;
+                icon.style.backgroundImage = new StyleBackground(UiIcons.Play);
+                play.Add(icon); play.SetEnabled(!preview.disabled);
+                play.RegisterCallback<PointerEnterEvent>(_ => ShowTooltip(play, preview.label));
+                play.RegisterCallback<PointerLeaveEvent>(_ => HideTooltip());
+                cell.Add(play);
+            }
+            var row = LabeledRow(cell, out var control);
+            var field = new Slider(slider.min, slider.max) { value = Convert.ToSingle(slider.value) }; field.AddToClassList("volume-slider");
+            var input = new TextField { value = PercentText(Convert.ToSingle(slider.value)), name = "AudioGainPercent" }; input.AddToClassList("volume-percent");
+            field.RegisterValueChangedCallback(e => {
+                Edit(slider.key, e.newValue);
+                input.SetValueWithoutNotify(PercentText(e.newValue));
+            });
+            // Typing a percentage converts to dB; the box is reformatted from the clamped result on blur.
+            input.RegisterValueChangedCallback(e => {
+                if (!float.TryParse(e.newValue, NumberStyles.Float, CultureInfo.InvariantCulture, out var amount) || amount < 0f) return;
+                var db = amount <= 0f ? RendererSettings.MinAudioGainDb : RendererSettings.ClampAudioGainDb(20f * Mathf.Log10(amount / 100f));
+                Edit(slider.key, db);
+                field.SetValueWithoutNotify(db);
+            });
+            input.RegisterCallback<FocusOutEvent>(_ => input.SetValueWithoutNotify(PercentText(field.value)));
+            control.Add(field); control.Add(input); control.Add(UiToolkit.Text("%", "volume-unit"));
+            parent.Add(row);
+        }
+
+        private void ShowTooltip(VisualElement target, string text)
+        {
+            HideTooltip();
+            tooltip = UiToolkit.Text(text, "tooltip"); tooltip.pickingMode = PickingMode.Ignore;
+            var bounds = target.worldBound;
+            tooltip.style.left = bounds.x - 4; tooltip.style.top = bounds.yMax + 4;
+            root.Add(tooltip);
+        }
+
+        private void HideTooltip() { tooltip?.RemoveFromHierarchy(); tooltip = null; }
+
+        private void AddRadioRow(VisualElement parent, ExportControl control)
+        {
+            var row = LabeledRow(control.label, out var host);
+            host.AddToClassList("radio-group");
+            foreach (var option in control.options)
+            {
+                var choice = option; var radio = UiToolkit.Div("radio");
+                if (choice.id == Convert.ToString(control.value)) radio.AddToClassList("selected");
+                radio.Add(UiToolkit.Div("radio-dot").WithPicking(PickingMode.Ignore));
+                radio.Add(UiToolkit.Text(choice.label, "radio-label").WithPicking(PickingMode.Ignore));
+                radio.RegisterCallback<ClickEvent>(_ => { if (!control.disabled) Send(new { action = ExportActions.Field, key = control.key, value = choice.id }); });
+                host.Add(radio);
+            }
+            parent.Add(row);
+            AddError(parent, control);
+        }
+
+        private OrbitDropdown SelectField(ExportControl control)
+        {
+            var items = control.options.Select(o => new OrbitDropdown.Item(o.id, o.label, o.group)).ToList();
+            var extra = control.key == "Preset" ? Localization.Get("user-preset-save-title")
+                : control.key == "EncoderChoice" ? Localization.Get("refresh-encoders") : null;
+            if (extra != null) items.Add(new OrbitDropdown.Item("__action", extra, null, true));
+            var dropdown = new OrbitDropdown(items, Convert.ToString(control.value), item => {
+                if (item.IsAction)
+                {
+                    if (control.key == "Preset") OpenPresetModal(); else Send(new { action = ExportActions.RefreshEncoders });
+                    return;
+                }
+                Send(new { action = ExportActions.Field, key = control.key, value = item.Id });
+            });
+            dropdown.name = control.key;
+            dropdown.SetEnabled(!control.disabled || control.key == "EncoderChoice");
+            return dropdown;
+        }
+
+        private void AddControl(VisualElement parent, ExportControl control)
+        {
+            if (control.kind == "note") { parent.Add(UiToolkit.Text(control.label, "note")); return; }
+            if (control.kind == "button") { parent.Add(ActionButton(control.label, control.action, control.disabled).With("stacked-button")); return; }
+            if (control.key == "AudioCodec" && control.kind == "select") { AddRadioRow(parent, control); return; }
+            if (control.kind == "toggle")
+            {
+                var field = new Toggle { text = control.label, value = Convert.ToBoolean(control.value), name = control.key };
+                field.AddToClassList("setting-toggle");
+                field.RegisterValueChangedCallback(e => Send(new { action = ExportActions.Field, key = control.key, value = e.newValue }));
+                field.SetEnabled(!control.disabled);
+                parent.Add(field);
+            }
+            else if (control.kind == "select")
+            {
+                var row = LabeledRow(control.label, out var host);
+                host.Add(SelectField(control));
+                parent.Add(row);
+            }
+            else if (control.kind == "slider")
+            {
+                var row = LabeledRow(control.label, out var host);
+                var field = new Slider(control.min, control.max) { value = Convert.ToSingle(control.value), name = control.key };
+                field.AddToClassList("volume-slider");
+                field.RegisterValueChangedCallback(e => Edit(control.key, e.newValue));
+                host.Add(field);
+                parent.Add(row);
+            }
+            else
+            {
+                var row = LabeledRow(control.label, out var host);
+                host.Add(BoundText(control, "row-input"));
+                parent.Add(row);
+            }
+            AddError(parent, control);
+        }
+
+        private static string SectionFor(string key, ExportView view)
+        {
+            if (key == "Preset" || key == "PresetName" || key == "preset-save") return view.sectionLabels[0];
+            if (key.StartsWith("Audio") || key == "CaptureAudio" || key.StartsWith("audio-")) return view.sectionLabels[2];
+            if (key == "Width" || key == "Height" || key == "Fps" || key == "VideoFps" || key == "BitrateMbps" || key == "preset-output"
+                || key == "EncoderChoice" || key == "encoder-state" || key == "refresh-encoders" || key == "ProResProfile"
+                || key == "prores-profile-note" || key == "Encoding" || key == "BitDepth") return view.sectionLabels[1];
+            if (key == "OutputDirectory" || key == "browse-output" || key == "output-folder-help" || key == "storage"
+                || key == "FileNameFormat" || key == "Container" || key == "filename-preview") return view.sectionLabels[3];
+            if (key == "SaveAsDefault") return view.sectionLabels[10];
+            if (key == "recover-audio") return view.sectionLabels[9];
+            if (key == "ShowRenderPreview" || key == "OpenOutputFolder") return view.sectionLabels[6];
+            return view.tabs[view.tab];
+        }
+
+        // The shared modal keeps preset saving identical to every other dialog.
+        private void OpenPresetModal()
+        {
+            PresetSaveModal.Open(name => {
+                session.Dispatch(JsonConvert.SerializeObject(new { action = ExportActions.Field, key = "PresetName", value = name }));
+                session.Dispatch(JsonConvert.SerializeObject(new { action = ExportActions.PresetSave }));
+                var view = session.View();
+                if (view.messageIsError) return view.message;
+                redrawAfterModal = true;
+                return null;
+            });
+        }
+
+        private void Update()
+        {
+            if (!Main.Enabled || !Main.IsEditorOverlayScene) { UiToolkitOverlay.Close(); return; }
+            if (pending != null) { var action = pending; pending = null; UiToolkitOverlay.Close(); action(); return; }
+            // Let a modal or an open dropdown consume Escape instead of closing the whole window.
+            if (ModalDialog.IsAnyOpen || ModalDialog.ClosedThisFrame) return;
+            if (OrbitDropdown.EscapeHandled()) return;
+            if (redrawAfterModal) { redrawAfterModal = false; Draw(); }
+            if (Time.unscaledTime >= nextEncoderRefresh)
+            {
+                nextEncoderRefresh = Time.unscaledTime + .5f;
+                var view = session.View();
+                var encoder = view.controls.FirstOrDefault(c => c.key == "EncoderChoice");
+                var signature = encoder == null ? "" : string.Join("|", encoder.options.Select(o => o.id));
+                if (encoderSignature != signature || actionSignature != view.actions[0].action)
+                {
+                    encoderSignature = signature; Draw();
+                }
+            }
+            if (Time.frameCount > openedFrame && (Input.GetKeyDown(KeyCode.Escape) || Main.Settings.IsExportHotkeyDown()))
+                UiToolkitOverlay.Close();
+        }
+
+        private void OnDestroy() { session?.Dispose(); }
+    }
+}

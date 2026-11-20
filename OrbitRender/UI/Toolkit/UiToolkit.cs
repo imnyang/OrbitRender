@@ -5,7 +5,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.UIElements;
 using Object = UnityEngine.Object;
 
-namespace OrbitRender.UI
+namespace OrbitRender.UI.Toolkit
 {
     // One UI Toolkit panel (a GameObject with a UIDocument) sharing the mod's stylesheet.
     internal sealed class UiRoot

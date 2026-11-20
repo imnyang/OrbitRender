@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using OrbitRender.Renderer;
+using OrbitRender.Core;
+using OrbitRender.Core.Formats;
+using OrbitRender.Core.Settings;
+using OrbitRender.Render.Controller;
 
-namespace OrbitRender.UI
+namespace OrbitRender.UI.Export
 {
     internal sealed class ExportDraft
     {

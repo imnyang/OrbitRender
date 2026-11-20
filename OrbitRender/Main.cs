@@ -5,8 +5,15 @@ using HarmonyLib;
 using UnityModManagerNet;
 using UnityEngine;
 using UnityEngine.SceneManagement;
-using OrbitRender.Renderer;
-using OrbitRender.UI;
+using OrbitRender.Core;
+using OrbitRender.Core.Settings;
+using OrbitRender.Patches;
+using OrbitRender.Render.Controller;
+using OrbitRender.Render.Diagnostics;
+using OrbitRender.Render.Jobs;
+using OrbitRender.UI.Export;
+using OrbitRender.UI.Settings;
+using OrbitRender.UI.Toolkit;
 namespace OrbitRender
 {
     [EnableReloading]
@@ -55,6 +62,7 @@ namespace OrbitRender
             DiagnosticContext.Start();
             MainThreadId = Thread.CurrentThread.ManagedThreadId;
             IsBatchMode = Application.isBatchMode;
+            RendererController.Presenter = IsBatchMode ? (IRenderPresenter)NullRenderPresenter.Instance : new OrbitRender.UI.UiRenderPresenter();
             Localization.Initialize(entry.Path);
             try
             {

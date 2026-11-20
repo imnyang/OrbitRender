@@ -2,7 +2,7 @@ using System;
 using UnityEngine;
 using UnityEngine.UIElements;
 
-namespace OrbitRender.UI
+namespace OrbitRender.UI.Toolkit
 {
     internal sealed class ErrorToast : MonoBehaviour
     {

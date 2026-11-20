@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using OrbitRender.Core.Formats;
+using OrbitRender.Render.Controller;
 
-namespace OrbitRender
+namespace OrbitRender.Core.Settings
 {
     // Only portable export options belong here; machine paths and selected tiles
     // stay with the current installation and editor session.
@@ -18,7 +20,7 @@ namespace OrbitRender
         public float AudioGainDb = 0f;
         public AudioCodec AudioCodec = AudioCodec.AAC;
         public bool ShowRenderPreview = true;
-        public OrbitRender.Renderer.FrameBufferPolicy BufferPolicy = OrbitRender.Renderer.FrameBufferPolicy.Balanced;
+        public FrameBufferPolicy BufferPolicy = FrameBufferPolicy.Balanced;
         public bool BgaMode = false;
         public bool ShowPlanetRings = true;
         public bool ShowSongTitle = true;

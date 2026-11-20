@@ -1,8 +1,13 @@
 using System;
 using System.IO;
 using System.Linq;
+using OrbitRender.Core.Formats;
+using OrbitRender.Core.Settings;
+using OrbitRender.Render.Hosting;
+using OrbitRender.Render.Recovery;
+using TUFReplayRenderer.Media;
 
-namespace OrbitRender.Renderer
+namespace OrbitRender.Render.Jobs
 {
     internal sealed class ReplayVideoPublisher
     {

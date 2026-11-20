@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 
-namespace OrbitRender
+namespace OrbitRender.Core.Formats
 {
     // Filename expressions only: no scripts, reflection, or filesystem access.
     internal static class FileNameTemplate

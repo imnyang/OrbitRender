@@ -1,8 +1,11 @@
 using System;
 using System.IO;
 using Newtonsoft.Json;
+using OrbitRender.Core.Formats;
+using OrbitRender.Render.Controller;
+using OrbitRender.Render.Encoders;
 
-namespace OrbitRender.Renderer
+namespace OrbitRender.Render.Recovery
 {
     // Paths are derived from the manifest name, so moving a recovery bundle
     // to a different folder works without trusting paths inside JSON.

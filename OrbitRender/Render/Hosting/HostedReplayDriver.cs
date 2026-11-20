@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using TUFReplayRenderer.Media;
 using TUFReplayRenderer.Replay;
 using UnityEngine;
+using OrbitRender.Render.Controller;
+using OrbitRender.Renderer;
 
-namespace OrbitRender.Renderer
+namespace OrbitRender.Render.Hosting
 {
     /// <summary>
     /// Adapts TUFReplay's replay host to the controller's replay seam. The host

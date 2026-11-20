@@ -2,46 +2,16 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using OrbitRender.Renderer;
 using UnityEngine;
+using OrbitRender.Core;
+using OrbitRender.Core.Formats;
+using OrbitRender.Core.Settings;
+using OrbitRender.Render.Capture;
+using OrbitRender.Render.Controller;
+using OrbitRender.Render.Encoders;
 
-namespace OrbitRender.UI
+namespace OrbitRender.UI.Export
 {
-    internal sealed class ExportOption
-    {
-        public string id, label, group;
-        internal ExportOption(string id, string label, string group = null) { this.id = id; this.label = label; this.group = group; }
-    }
-
-    internal sealed class ExportControl
-    {
-        public string key, kind, label, error = "", action = "";
-        public object value;
-        public bool disabled;
-        public float min, max;
-        public ExportOption[] options = new ExportOption[0];
-    }
-
-    internal sealed class ExportQueueRow
-    {
-        public string id, caption, error, output;
-        public bool movable, removable, canOpen;
-    }
-
-    internal sealed class ExportView
-    {
-        public int tab, revision, focusSerial, focusCursor;
-        public string title, closeLabel, message, focusField, summary, selectionHint;
-        public string[] tabs;
-        public string[] sectionLabels;
-        public ExportControl[] controls, footer, actions;
-        public ExportQueueRow[] queue;
-        public string[] queueLabels;
-        public bool messageIsError;
-        public string variableLabel;
-        public ExportOption[] variables;
-    }
-
     internal sealed partial class ExportOverlaySession
     {
         private static string L(string key) => Localization.Get(key);
@@ -69,7 +39,7 @@ namespace OrbitRender.UI
             var controls = new List<ExportControl>();
             if (tab == 0) { BasicControls(controls); RenderingControls(controls); }
             else if (tab == 1) GameControls(controls);
-            else { QueueControls(controls); controls.Add(Button("recover-audio", L("recovery-retry"))); }
+            else { QueueControls(controls); controls.Add(Button(ExportActions.RecoverAudio, L("recovery-retry"))); }
             var footer = new List<ExportControl> {
                 new ExportControl { key = "FileNameFormat", kind = "text", label = L("filename-format"), value = v.FileNameFormat },
                 Select("Container", L("output-format"), (int)v.Container, new[] { Option(0, L("auto")), Option(1, ".mp4"), Option(2, ".ts"), Option(3, ".mkv"), Option(4, ".mov") }),
@@ -106,13 +76,13 @@ namespace OrbitRender.UI
                     L("export-section-gameplay"), L("export-section-recovery"), L("export-section-defaults"), L("export-section-storage") },
                 controls = controls.ToArray(), footer = footer.ToArray(),
                 actions = new[] {
-                    selection ? Button("render-selection", L("export-video-selection"), busy) : Button("render-full", L("export-video"), busy),
-                    selection ? Button("queue-add-selection", L("queue-add-selection"), busy) : Button("queue-add-full", L("queue-add-full"), busy),
-                    Button("save-default", L("export-save-default"), busy) },
+                    selection ? Button(ExportActions.RenderSelection, L("export-video-selection"), busy) : Button(ExportActions.RenderFull, L("export-video"), busy),
+                    selection ? Button(ExportActions.QueueAddSelection, L("queue-add-selection"), busy) : Button(ExportActions.QueueAddFull, L("queue-add-full"), busy),
+                    Button(ExportActions.SaveDefault, L("export-save-default"), busy) },
                 queueLabels = new[] { L("queue-up"), L("queue-down"), L("queue-remove"), L("completion-open-video") },
                 queue = tab == 2 ? queue.Items.Select(item => {
                     if (!queueIds.ContainsKey(item)) queueIds[item] = Guid.NewGuid().ToString("N");
-                    return new ExportQueueRow { id = queueIds[item], caption = L("queue-state-" + item.State.ToString().ToLowerInvariant()) + " 쨌 " + item.Label,
+                    return new ExportQueueRow { id = queueIds[item], caption = L("queue-state-" + item.State.ToString().ToLowerInvariant()) + " · " + item.Label,
                         error = item.Error, output = item.Output, movable = item.State == QueueItemState.Pending,
                         removable = item.State != QueueItemState.Running, canOpen = item.State == QueueItemState.Completed && !string.IsNullOrEmpty(item.Output) };
                 }).ToArray() : new ExportQueueRow[0],
@@ -129,7 +99,7 @@ namespace OrbitRender.UI
             var v = draft.Values;
             var builtins = new[] { L("custom"), L("preview"), "FullHD", "QHD", "UHD 4K" };
             var presets = builtins.Select((label, index) => new ExportOption("builtin:" + ((RendererPreset)index), label))
-                .Concat(UserRenderPresets.Items(Main.Settings).Where(p => p != null).Select(p => new ExportOption("user:" + p.Name, "Preset 쨌 " + p.Name))).ToArray();
+                .Concat(UserRenderPresets.Items(Main.Settings).Where(p => p != null).Select(p => new ExportOption("user:" + p.Name, "Preset · " + p.Name))).ToArray();
             fields.Add(Select("Preset", L("preset"), selectedPreset ?? "builtin:" + draft.Preset, presets));
             if (draft.Preset == RendererPreset.Custom)
             {
@@ -145,20 +115,20 @@ namespace OrbitRender.UI
             if (v.CaptureAudio)
             {
                 fields.Add(Select("AudioCodec", L("audio-codec"), (int)v.AudioCodec,
-                    SettingsUi.AudioChoices(v.Container, v.Codec).Select(c => Option((int)c, SettingsUi.AudioCodecLabel(c))).ToArray()));
+                    ExportChoices.AudioChoices(v.Container, v.Codec).Select(c => Option((int)c, ExportChoices.AudioCodecLabel(c))).ToArray()));
                 fields.Add(Text("AudioGainDb", L("audio-volume-db")));
                 fields.Add(new ExportControl { key = "AudioGainSlider", kind = "slider", label = L("audio-volume-db"), value = v.AudioGainDb,
                     min = RendererSettings.MinAudioGainDb, max = RendererSettings.MaxAudioGainDb });
                 var percent = v.AudioGainDb <= RendererSettings.MinAudioGainDb ? 0 : Mathf.Pow(10, v.AudioGainDb / 20) * 100;
                 fields.Add(Note("audio-percent", percent.ToString("0.#", CultureInfo.InvariantCulture) + "%"));
-                fields.Add(Button("audio-preview", SettingsUi.AudioPreviewCaption));
+                fields.Add(Button(ExportActions.AudioPreview, ExportChoices.AudioPreviewCaption));
             }
         }
 
         private void OutputControls(List<ExportControl> fields)
         {
             fields.Add(new ExportControl { key = "OutputDirectory", kind = "text", label = L("output-folder"), value = Main.Settings.OutputDirectory ?? "" });
-            fields.Add(Button("browse-output", L("browse")));
+            fields.Add(Button(ExportActions.BrowseOutput, L("browse")));
             fields.Add(Note("output-folder-help", L("output-folder-default-help")));
             fields.Add(Note("storage", StorageEstimate()));
         }
@@ -166,15 +136,15 @@ namespace OrbitRender.UI
         private void GameControls(List<ExportControl> fields)
         {
             fields.Add(Text("EndDelaySeconds", L("end-delay-seconds")));
-            fields.Add(new ExportControl { key="OverridePlanetColors", kind="toggle", label="렌더용 행성 색상 지정", value=overridePlanetColors });
+            fields.Add(new ExportControl { key="OverridePlanetColors", kind="toggle", label=L("export-planet-override"), value=overridePlanetColors });
             if (overridePlanetColors) {
                 var colors = Enum.GetValues(typeof(PlanetColorPreset)).Cast<PlanetColorPreset>()
                     .Where(color => color != PlanetColorPreset.Custom)
                     .Select(color => new ExportOption(color.ToString(),
                         System.Text.RegularExpressions.Regex.Replace(color.ToString(), "(?<=[a-z])(?=[A-Z])", " ")))
                     .ToArray();
-                fields.Add(Select("FirePlanetColor", "불 행성", fireColor, colors));
-                fields.Add(Select("IcePlanetColor", "얼음 행성", iceColor, colors));
+                fields.Add(Select("FirePlanetColor", L("export-planet-fire"), fireColor, colors));
+                fields.Add(Select("IcePlanetColor", L("export-planet-ice"), iceColor, colors));
             }
             fields.Add(Toggle("BgaMode", L("bga-mode-hide-tiles-planets-hit-sounds")));
             fields.Add(Note("visible-components", L("visible-components")));
@@ -196,18 +166,18 @@ namespace OrbitRender.UI
         private void VideoEncodingControls(List<ExportControl> fields)
         {
             var v = draft.Values;
-            var available = SettingsUi.AvailableEncoders(v.BitDepth, v.Container, v.ProResProfile);
+            var available = ExportChoices.AvailableEncoders(v.BitDepth, v.Container, v.ProResProfile);
             var choices = available.Choices;
             // Preserve the saved selection while asynchronous probes complete.
             if (!choices.Any(choice => choice.Codec == v.Codec && choice.Encoder == v.Encoder))
                 choices = new[] { new EncoderAvailability.Choice(v.Codec, v.Encoder) }.Concat(choices).ToArray();
             fields.Add(Select("EncoderChoice", L("video-encoder"), ((int)v.Codec) + ":" + ((int)v.Encoder),
-                choices.Select(choice => new ExportOption(((int)choice.Codec) + ":" + ((int)choice.Encoder), SettingsUi.EncoderLabel(choice), SettingsUi.CodecGroup(choice.Codec))).ToArray(), choices.Length == 0));
+                choices.Select(choice => new ExportOption(((int)choice.Codec) + ":" + ((int)choice.Encoder), ExportChoices.EncoderLabel(choice), ExportChoices.CodecGroup(choice.Codec))).ToArray(), choices.Length == 0));
             if (choices.Length == 0) fields.Add(Note("encoder-state", L(available.Complete ? "no-compatible-encoders" : "checking-available-encoders")));
             if (v.Codec == VideoCodec.ProRes)
             {
                 fields.Add(Select("ProResProfile", L("prores-profile"), (int)v.ProResProfile,
-                    SettingsUi.ProResProfileChoices.Select((profile, index) => Option((int)profile, SettingsUi.ProResProfileLabels[index])).ToArray()));
+                    ExportChoices.ProResProfileChoices.Select((profile, index) => Option((int)profile, ExportChoices.ProResProfileLabels[index])).ToArray()));
                 fields.Add(Note("prores-profile-note", L("prores-profile-note")));
             }
             if (v.Codec != VideoCodec.ProRes && v.Codec != VideoCodec.FFV1)
@@ -221,9 +191,9 @@ namespace OrbitRender.UI
         {
             var queue = RendererController.Queue;
             fields.Add(Note("queue-heading", Localization.Format("queue-heading", queue.PendingCount)));
-            fields.Add(Button("queue-start", L("queue-start"), !queue.HasPending || queue.IsRunning || RendererController.Instance == null || RendererController.Instance.Busy));
-            fields.Add(Button("queue-pause", L("queue-pause-after-current"), !queue.IsRunning));
-            fields.Add(Button("queue-clear", L("queue-clear-finished")));
+            fields.Add(Button(ExportActions.QueueStart, L("queue-start"), !queue.HasPending || queue.IsRunning || RendererController.Instance == null || RendererController.Instance.Busy));
+            fields.Add(Button(ExportActions.QueuePause, L("queue-pause-after-current"), !queue.IsRunning));
+            fields.Add(Button(ExportActions.QueueClear, L("queue-clear-finished")));
             if (queue.Items.Count == 0) fields.Add(Note("queue-empty", L("export-queue-empty")));
         }
 

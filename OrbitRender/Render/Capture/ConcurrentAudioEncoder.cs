@@ -4,8 +4,9 @@ using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using OrbitRender.Core.Formats;
 
-namespace OrbitRender.Renderer
+namespace OrbitRender.Render.Capture
 {
     // Encodes the captured PCM while video frames are still being generated.
     // The WAV remains the authoritative fallback if this optional process fails.

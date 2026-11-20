@@ -1,11 +1,14 @@
 using System;
 using System.Linq;
-using OrbitRender.Renderer;
+using OrbitRender.Core;
+using OrbitRender.Core.Formats;
+using OrbitRender.Render.Controller;
+using OrbitRender.Render.Encoders;
 
-namespace OrbitRender.UI
+namespace OrbitRender.UI.Export
 {
     // Choice lists and labels shared by the export panel's controls.
-    internal static class SettingsUi
+    internal static class ExportChoices
     {
         internal static string AudioPreviewCaption => AudioPreview.IsLoading ? "Loading…"
             : AudioPreview.IsActive ? "Stop" : "Preview";

@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-namespace OrbitRender.Renderer
+namespace OrbitRender.Render.State
 {
     internal sealed class PlanetColorRenderState : IDisposable
     {

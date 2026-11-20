@@ -3,8 +3,9 @@ using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
 using HarmonyLib;
-using OrbitRender.Renderer;
 using UnityEngine;
+using OrbitRender.Render.Controller;
+using OrbitRender.UI.Screens;
 
 namespace OrbitRender.Patches
 {
@@ -280,7 +281,7 @@ namespace OrbitRender.Patches
     {
         static bool Prefix(scrController __instance, ref bool __result)
         {
-            if (!OrbitRender.UI.CompletionScreen.BlocksInput
+            if (!CompletionScreen.BlocksInput
                 && (RendererController.Instance == null || RendererController.Instance.State != RenderState.Rendering)) return true;
             __result = __instance.paused;
             return false;

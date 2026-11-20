@@ -1,8 +1,9 @@
 using System.Linq;
 using UnityEngine;
 using UnityEngine.Video;
+using OrbitRender.Render.Capture;
 
-namespace OrbitRender.Renderer
+namespace OrbitRender.Render.State
 {
     internal sealed class RenderGameState
     {

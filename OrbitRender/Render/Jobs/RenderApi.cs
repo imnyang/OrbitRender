@@ -2,10 +2,10 @@ using System;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using System.IO;
-using OrbitRender.Renderer;
 using UnityEngine;
+using OrbitRender.Render.Hosting;
 
-namespace OrbitRender
+namespace OrbitRender.Render.Jobs
 {
     /// <summary>
     /// Render entry point for other mods. Every member must be called from

@@ -3,9 +3,12 @@ using System.Collections;
 using System.IO;
 using UnityEngine;
 using UnityEngine.Networking;
-using OrbitRender.Renderer;
+using OrbitRender.Core;
+using OrbitRender.Core.Settings;
+using OrbitRender.Render.Controller;
+using OrbitRender.Render.Encoders;
 
-namespace OrbitRender.UI
+namespace OrbitRender.UI.Export
 {
     // Preview the editor song without changing the conductor's playback state.
     internal static class AudioPreview

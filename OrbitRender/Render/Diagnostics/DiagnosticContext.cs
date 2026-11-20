@@ -8,7 +8,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityModManagerNet;
 
-namespace OrbitRender.Renderer
+namespace OrbitRender.Render.Diagnostics
 {
     internal static class DiagnosticContext
     {

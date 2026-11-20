@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Reflection.Emit;
 using HarmonyLib;
 using UnityEngine;
-using OrbitRender.Renderer;
+using OrbitRender.Render.Controller;
 
 namespace OrbitRender.Patches
 {

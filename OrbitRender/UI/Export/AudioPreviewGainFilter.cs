@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace OrbitRender.UI
+namespace OrbitRender.UI.Export
 {
     // AudioSource.volume is limited to 1.0, so preview gain above the source's
     // current volume has to be applied to the PCM samples in the audio chain.

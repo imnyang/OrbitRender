@@ -3,7 +3,7 @@ using System.Linq;
 using HarmonyLib;
 using UnityEngine;
 
-namespace OrbitRender.Renderer
+namespace OrbitRender.Render.State
 {
     internal static class EditorRenderState
     {

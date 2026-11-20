@@ -2,8 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using OrbitRender.Render.Jobs;
 
-namespace OrbitRender.Renderer
+namespace OrbitRender.Render.Hosting
 {
     /// <summary>
     /// The TUFReplay host's members, bound once by name and signature when a

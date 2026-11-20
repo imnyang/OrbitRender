@@ -2,9 +2,12 @@ using System;
 using UnityEngine;
 using UnityEngine.UIElements;
 using UnityEngine.Video;
-using OrbitRender.Renderer;
+using OrbitRender.Core;
+using OrbitRender.Render.Controller;
+using OrbitRender.UI.Export;
+using OrbitRender.UI.Toolkit;
 
-namespace OrbitRender.UI
+namespace OrbitRender.UI.Screens
 {
     // Post-render player: the finished video on the left, details and actions on the right.
     internal static class CompletionScreen

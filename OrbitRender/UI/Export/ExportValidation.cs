@@ -1,8 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using OrbitRender.Core.Formats;
 
-namespace OrbitRender.UI
+namespace OrbitRender.UI.Export
 {
     internal sealed class ExportFieldError
     {

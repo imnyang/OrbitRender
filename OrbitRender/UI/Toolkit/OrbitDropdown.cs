@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
 
-namespace OrbitRender.UI
+namespace OrbitRender.UI.Toolkit
 {
     // The mod's dropdown. Unity's DropdownField cannot show group headings or
     // separators and its popup is hard to style, so this draws its own list.

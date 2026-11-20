@@ -2,8 +2,9 @@ using System;
 using System.IO;
 using UnityFileDialog;
 using UnityEngine;
+using OrbitRender.Core;
 
-namespace OrbitRender.UI
+namespace OrbitRender.UI.Settings
 {
     internal static class FileDialogService
     {

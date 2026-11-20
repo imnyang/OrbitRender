@@ -2,8 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
+using OrbitRender.Core.Formats;
 
-namespace OrbitRender.Renderer
+namespace OrbitRender.Render.Encoders
 {
     // Probe on a worker: FFmpeg's build flags alone do not establish that a
     // hardware encoder can actually open on this machine and driver.

@@ -1,7 +1,9 @@
 using System;
 using UnityEngine.UIElements;
+using OrbitRender.Core;
+using OrbitRender.UI.Toolkit;
 
-namespace OrbitRender.UI
+namespace OrbitRender.UI.Modals
 {
     internal static class PresetSaveModal
     {

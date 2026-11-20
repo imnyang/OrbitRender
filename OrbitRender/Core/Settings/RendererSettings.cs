@@ -2,8 +2,11 @@ using System;
 using System.IO;
 using UnityModManagerNet;
 using UnityEngine;
+using OrbitRender.Core.Formats;
+using OrbitRender.Render.Controller;
+using OrbitRender.Render.Encoders;
 
-namespace OrbitRender
+namespace OrbitRender.Core.Settings
 {
     public enum RendererPreset
     {
@@ -152,7 +155,7 @@ namespace OrbitRender
 
 
         [Draw(DrawType.Ignore)]
-        public OrbitRender.Renderer.FrameBufferPolicy BufferPolicy = OrbitRender.Renderer.FrameBufferPolicy.Balanced;
+        public FrameBufferPolicy BufferPolicy = FrameBufferPolicy.Balanced;
 
         [Draw("BGA mode (hide tiles, planets & hit sounds)", DrawType.Toggle)]
         public bool BgaMode = false;
@@ -220,8 +223,8 @@ namespace OrbitRender
             if (!Enum.IsDefined(typeof(KeyCode), ExportHotkey) || ExportHotkey == KeyCode.None)
                 ExportHotkey = KeyCode.F6;
             if (!Enum.IsDefined(typeof(KeyCode), ExportHotkeyModifier)) ExportHotkeyModifier = KeyCode.None;
-            if (!Enum.IsDefined(typeof(OrbitRender.Renderer.FrameBufferPolicy), BufferPolicy))
-                BufferPolicy = OrbitRender.Renderer.FrameBufferPolicy.Balanced;
+            if (!Enum.IsDefined(typeof(FrameBufferPolicy), BufferPolicy))
+                BufferPolicy = FrameBufferPolicy.Balanced;
             // Selecting a built-in preset also copies its resolution and
             // bitrate into the fields, so switching to Custom starts from a
             // useful baseline. InGame FPS is deliberately independent from
@@ -336,7 +339,7 @@ namespace OrbitRender
             AudioGainDb = 0f;
             AudioCodec = AudioCodec.AAC;
             ShowRenderPreview = true;
-            BufferPolicy = OrbitRender.Renderer.FrameBufferPolicy.Balanced;
+            BufferPolicy = FrameBufferPolicy.Balanced;
             BgaMode = false;
             ShowPlanetRings = true;
             ShowSongTitle = true;
@@ -510,7 +513,7 @@ namespace OrbitRender
                 || platform == UnityEngine.RuntimePlatform.OSXEditor;
             if (encoder == VideoEncoder.Auto && Main.Entry != null)
             {
-                var available = Renderer.EncoderAvailability.Get(Renderer.RendererController.ResolveFfmpegExecutable(this),
+                var available = Render.Encoders.EncoderAvailability.Get(Render.Controller.RendererController.ResolveFfmpegExecutable(this),
                     codec, depth, container, proResProfile);
                 if (available.Complete && available.Encoders.Length > 0)
                 {

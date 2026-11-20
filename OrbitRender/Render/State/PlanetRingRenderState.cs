@@ -4,7 +4,7 @@ using System.Linq.Expressions;
 using System.Reflection;
 using UnityEngine;
 
-namespace OrbitRender.Renderer
+namespace OrbitRender.Render.State
 {
     // PlanetRenderer.Revive and SetRingColor can turn the ring back on while a
     // render is running. Keep the renderer's enabled state and the scrRing

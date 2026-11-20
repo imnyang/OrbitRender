@@ -6,8 +6,13 @@ using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 using UnityEngine;
 using UnityEngine.Rendering;
+using OrbitRender.Render.Controller;
+using OrbitRender.Render.Encoders;
+using OrbitRender.Render.Hosting;
+using OrbitRender.Render.State;
+using TUFReplayRenderer.Replay;
 
-namespace OrbitRender.Renderer
+namespace OrbitRender.Render.Capture
 {
     internal sealed class FrameCapture : IDisposable
     {

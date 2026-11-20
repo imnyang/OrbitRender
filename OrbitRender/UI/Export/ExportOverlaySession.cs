@@ -4,10 +4,15 @@ using System.Globalization;
 using System.Linq;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
-using OrbitRender.Renderer;
 using UnityEngine;
+using OrbitRender.Core;
+using OrbitRender.Core.Formats;
+using OrbitRender.Core.Settings;
+using OrbitRender.Render.Controller;
+using OrbitRender.Render.Encoders;
+using OrbitRender.UI.Settings;
 
-namespace OrbitRender.UI
+namespace OrbitRender.UI.Export
 {
     internal sealed partial class ExportOverlaySession : IDisposable
     {
@@ -48,34 +53,34 @@ namespace OrbitRender.UI
                 message = "";
                 switch (action)
                 {
-                    case "field": SetField(command.Value<string>("key"), command["value"]); break;
-                    case "tab":
+                    case ExportActions.Field: SetField(command.Value<string>("key"), command["value"]); break;
+                    case ExportActions.Tab:
                         var selectedTab = command.Value<int>("value");
                         if (selectedTab < 0 || selectedTab > 2) throw new ArgumentOutOfRangeException("tab");
                         tab = selectedTab; AudioPreview.Stop(); break;
-                    case "insert-variable": InsertVariable(command); break;
-                    case "preset-save": SavePreset(); break;
-                    case "save-default": SaveDefaults(); message = Localization.Get("export-defaults-saved"); break;
-                    case "browse-output": BrowseOutput(); break;
-                    case "output-save": PersistOutput(); break;
-                    case "audio-preview": PreviewAudio(); break;
-                    case "refresh-encoders": EncoderAvailability.Refresh(); break;
-                    case "render-full": Render(false); break;
-                    case "render-selection": Render(true); break;
-                    case "queue-add-full": AddQueue(false); break;
-                    case "queue-add-selection": AddQueue(true); break;
-                    case "queue-start":
+                    case ExportActions.InsertVariable: InsertVariable(command); break;
+                    case ExportActions.PresetSave: SavePreset(); break;
+                    case ExportActions.SaveDefault: SaveDefaults(); message = Localization.Get("export-defaults-saved"); break;
+                    case ExportActions.BrowseOutput: BrowseOutput(); break;
+                    case ExportActions.OutputSave: PersistOutput(); break;
+                    case ExportActions.AudioPreview: PreviewAudio(); break;
+                    case ExportActions.RefreshEncoders: EncoderAvailability.Refresh(); break;
+                    case ExportActions.RenderFull: Render(false); break;
+                    case ExportActions.RenderSelection: Render(true); break;
+                    case ExportActions.QueueAddFull: AddQueue(false); break;
+                    case ExportActions.QueueAddSelection: AddQueue(true); break;
+                    case ExportActions.QueueStart:
                         EnsureIdle(); CheckFfmpeg();
-                        if (!RendererController.Queue.HasPending) throw new InvalidOperationException("작업 목록이 비어 있습니다.");
+                        if (!RendererController.Queue.HasPending) throw new InvalidOperationException(Localization.Get("export-err-queue-empty"));
                         startQueue(); break;
-                    case "queue-pause": RendererController.Queue.Pause(); break;
-                    case "queue-clear": RendererController.Queue.ClearFinished(); break;
-                    case "recover-audio":
+                    case ExportActions.QueuePause: RendererController.Queue.Pause(); break;
+                    case ExportActions.QueueClear: RendererController.Queue.ClearFinished(); break;
+                    case ExportActions.RecoverAudio:
                         EnsureIdle();
                         var file = FileDialogService.PickFile(OutputDirectory(), "recovery-select");
                         if (!string.IsNullOrEmpty(file)) recoverAudio(file);
                         break;
-                    case "queue-up": case "queue-down": case "queue-remove": case "queue-open": QueueAction(action, command.Value<string>("id")); break;
+                    case ExportActions.QueueUp: case ExportActions.QueueDown: case ExportActions.QueueRemove: case ExportActions.QueueOpen: QueueAction(action, command.Value<string>("id")); break;
                     default: throw new ArgumentException("Unknown overlay action: " + action);
                 }
             }
@@ -100,9 +105,9 @@ namespace OrbitRender.UI
             if (key == "EncoderChoice")
             {
                 var parts = (value.Value<string>() ?? "").Split(':');
-                var available = SettingsUi.AvailableEncoders(draft.Values.BitDepth, draft.Values.Container, draft.Values.ProResProfile);
+                var available = ExportChoices.AvailableEncoders(draft.Values.BitDepth, draft.Values.Container, draft.Values.ProResProfile);
                 var choice = available.Choices.FirstOrDefault(c => parts.Length == 2 && ((int)c.Codec).ToString() == parts[0] && ((int)c.Encoder).ToString() == parts[1]);
-                if (choice == null) throw new ArgumentException("인코더 검사가 끝난 뒤 사용 가능한 인코더를 선택하세요.");
+                if (choice == null) throw new ArgumentException(Localization.Get("export-err-no-encoder"));
                 draft.Values.Codec = choice.Codec; draft.Values.Encoder = choice.Encoder; NormalizeAudio(); return;
             }
             if (draft.Text.ContainsKey(key))
@@ -198,7 +203,7 @@ namespace OrbitRender.UI
         private static void CheckFfmpeg()
         {
             FfmpegInstaller.CheckForExport();
-            if (FfmpegInstaller.NeedsInstallation || FfmpegInstaller.IsInstallPromptVisible) throw new InvalidOperationException("FFmpeg 설치를 먼저 완료하세요.");
+            if (FfmpegInstaller.NeedsInstallation || FfmpegInstaller.IsInstallPromptVisible) throw new InvalidOperationException(Localization.Get("export-err-ffmpeg-first"));
         }
 
         private void Render(bool selection)
@@ -253,7 +258,7 @@ namespace OrbitRender.UI
         private void PreviewAudio()
         {
             if (!draft.Values.CaptureAudio) return;
-            if (!ExportDraft.Float(draft.Text["AudioGainDb"], out var gain)) throw new ArgumentException("올바른 오디오 볼륨을 입력하세요.");
+            if (!ExportDraft.Float(draft.Text["AudioGainDb"], out var gain)) throw new ArgumentException(Localization.Get("export-err-audio-gain"));
             var wasPlaying = AudioPreview.IsActive;
             if (!AudioPreview.Toggle(gain) && !wasPlaying) throw new InvalidOperationException(AudioPreview.ErrorMessage ?? Localization.Get("audio-preview-unavailable"));
         }
@@ -273,13 +278,13 @@ namespace OrbitRender.UI
         {
             var pair = queueIds.FirstOrDefault(p => p.Value == id);
             var item = pair.Key;
-            if (item == null || !RendererController.Queue.Items.Contains(item)) throw new ArgumentException("작업 목록이 변경되었습니다.");
+            if (item == null || !RendererController.Queue.Items.Contains(item)) throw new ArgumentException(Localization.Get("export-err-queue-changed"));
             switch (action)
             {
-                case "queue-up": RendererController.Queue.Move(item, -1); break;
-                case "queue-down": RendererController.Queue.Move(item, 1); break;
-                case "queue-remove": RendererController.Queue.Remove(item); break;
-                case "queue-open": if (item.State == QueueItemState.Completed && !string.IsNullOrEmpty(item.Output)) Application.OpenURL(new Uri(item.Output).AbsoluteUri); break;
+                case ExportActions.QueueUp: RendererController.Queue.Move(item, -1); break;
+                case ExportActions.QueueDown: RendererController.Queue.Move(item, 1); break;
+                case ExportActions.QueueRemove: RendererController.Queue.Remove(item); break;
+                case ExportActions.QueueOpen: if (item.State == QueueItemState.Completed && !string.IsNullOrEmpty(item.Output)) Application.OpenURL(new Uri(item.Output).AbsoluteUri); break;
             }
         }
 

@@ -11,7 +11,7 @@ using System.Threading;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using UnityModManagerNet;
-using OrbitRender.Renderer;
+using OrbitRender.Render.Controller;
 
 namespace OrbitRender
 {

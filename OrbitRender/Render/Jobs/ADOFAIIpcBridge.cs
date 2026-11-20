@@ -7,8 +7,9 @@ using AdofaiIpc.Contracts;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using OrbitRender.Ipc.Generated;
+using OrbitRender.Core.Formats;
 
-namespace OrbitRender.Renderer
+namespace OrbitRender.Render.Jobs
 {
     internal sealed class ADOFAIIpcBridge : IDisposable
     {

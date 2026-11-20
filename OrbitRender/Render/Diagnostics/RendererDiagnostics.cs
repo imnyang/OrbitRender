@@ -5,8 +5,13 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using UnityEngine;
+using OrbitRender.Core;
+using OrbitRender.Core.Formats;
+using OrbitRender.Core.Settings;
+using OrbitRender.Render.Controller;
+using OrbitRender.Render.Encoders;
 
-namespace OrbitRender.Renderer
+namespace OrbitRender.Render.Diagnostics
 {
     internal sealed class RendererDiagnosticResult
     {

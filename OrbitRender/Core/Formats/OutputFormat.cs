@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 
-namespace OrbitRender
+namespace OrbitRender.Core.Formats
 {
     public enum VideoContainer { Auto, Mp4, Ts, Mkv, Mov }
 

@@ -4,8 +4,10 @@ using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Threading;
+using OrbitRender.Core.Formats;
+using OrbitRender.Render.Controller;
 
-namespace OrbitRender.Renderer
+namespace OrbitRender.Render.Encoders
 {
     internal enum RawVideoPixelFormat
     {

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace OrbitRender.Renderer
+namespace OrbitRender.Render.State
 {
     // Keeps the game's text lifecycle running while selectively preventing
     // disabled categories from reaching captured frames. This lets countdown

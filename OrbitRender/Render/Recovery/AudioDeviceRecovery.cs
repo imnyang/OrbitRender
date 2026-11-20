@@ -1,4 +1,4 @@
-namespace OrbitRender.Renderer
+namespace OrbitRender.Render.Recovery
 {
     internal sealed class AudioDeviceRecovery
     {

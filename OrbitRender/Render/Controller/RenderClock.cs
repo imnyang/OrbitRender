@@ -1,6 +1,6 @@
 using System;
 
-namespace OrbitRender.Renderer
+namespace OrbitRender.Render.Controller
 {
     public sealed class RenderClock
     {

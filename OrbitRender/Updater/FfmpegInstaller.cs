@@ -8,6 +8,8 @@ using System.Reflection;
 using System.Text;
 using System.Threading;
 using UnityModManagerNet;
+using OrbitRender.Core;
+using OrbitRender.Core.Settings;
 
 namespace OrbitRender
 {
