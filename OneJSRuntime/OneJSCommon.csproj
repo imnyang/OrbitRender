@@ -1,7 +1,0 @@
-<Project ToolsVersion="Current" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
- <Import Project="Runtime.props" />
- <Import Project="$(MSBuildExtensionsPath)/$(MSBuildToolsVersion)/Microsoft.Common.props" />
- <PropertyGroup><AssemblyName>OneJS.Common</AssemblyName></PropertyGroup>
- <ItemGroup><Compile Include="$(OneJSSource)/Common/**/*.cs" /></ItemGroup>
- <Import Project="$(MSBuildToolsPath)/Microsoft.CSharp.targets" />
-</Project>
