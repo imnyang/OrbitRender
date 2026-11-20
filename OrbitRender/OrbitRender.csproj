@@ -46,7 +46,7 @@
   <Link>%(Filename)%(Extension)</Link>
   <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
  </Content>
- <EmbeddedResource Include="Localization/*.ftl" />
+ <EmbeddedResource Include="Core/Localization/*.ftl" />
  <EmbeddedResource Include="../UiToolkitRuntime/Assets/Logo.png"><LogicalName>OrbitRender.Logo.png</LogicalName></EmbeddedResource>
  <Content Include="Native/windows-x64/orbitrender_rs.dll" Condition="Exists('Native/windows-x64/orbitrender_rs.dll')"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
  <Content Include="Native/windows-x64/THIRD-PARTY-LICENSES.txt" Condition="Exists('Native/windows-x64/THIRD-PARTY-LICENSES.txt')"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
