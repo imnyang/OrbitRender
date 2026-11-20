@@ -211,7 +211,8 @@
 .progress-fill { width: 0; height: 100%; background-color: var(--accent); border-radius: 3px; }
 .rw-card.compact .progress { height: 6px; margin: 8px 0 0 0; }
 .rw-metrics { flex-direction: row; margin-bottom: 12px; }
-.rw-metrics.inline { margin: 0; }
+.rw-metrics.inline { margin: 0; flex-grow: 1; flex-shrink: 1; }
+.compact-metrics { flex-shrink: 1; white-space: normal; margin-right: 0; }
 .rw-metric { flex-grow: 1; flex-basis: 0; margin-right: 8px; }
 .rw-metric-label { font-size: 9px; -unity-font-style: bold; color: var(--muted); margin-bottom: 2px; }
 .rw-metric-value { font-size: 11px; color: var(--text); margin-right: 14px; }

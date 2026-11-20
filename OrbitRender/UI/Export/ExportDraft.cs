@@ -12,7 +12,6 @@ namespace OrbitRender.UI.Export
     {
         internal UserRenderPreset Values;
         internal RendererPreset Preset;
-        internal bool SaveAsDefault;
         internal readonly Dictionary<string, string> Text = new Dictionary<string, string>();
         internal static string Number(object value) => Convert.ToString(value, CultureInfo.InvariantCulture);
 
@@ -47,7 +46,7 @@ namespace OrbitRender.UI.Export
 
         internal List<ExportFieldError> Errors()
         {
-            var errors = ExportValidation.Check(Preset == RendererPreset.Custom, Text["Width"], Text["Height"],
+            var errors = ExportValidation.Check(true, Text["Width"], Text["Height"],
                 EffectiveBitrate, Text["Fps"], Text["VideoFps"], Text["EndDelaySeconds"]);
             var compatibility = ExportValidation.ContainerError(Values.Codec, Values.Container);
             if (compatibility != null) errors.Add(new ExportFieldError("output-format", compatibility, -1));
@@ -75,11 +74,8 @@ namespace OrbitRender.UI.Export
                 ProResProfile = v.ProResProfile, Container = v.Container, FileNameFormat = v.FileNameFormat,
                 OpenOutputFolder = v.OpenOutputFolder, TargetFps = int.Parse(Text["Fps"]), VideoFps = int.Parse(Text["VideoFps"])
             };
-            if (Preset == RendererPreset.Custom)
-            {
-                options.Width = int.Parse(Text["Width"]); options.Height = int.Parse(Text["Height"]);
-                options.BitrateMbps = int.Parse(EffectiveBitrate);
-            }
+            options.Width = int.Parse(Text["Width"]); options.Height = int.Parse(Text["Height"]);
+            options.BitrateMbps = int.Parse(EffectiveBitrate);
             return options;
         }
 

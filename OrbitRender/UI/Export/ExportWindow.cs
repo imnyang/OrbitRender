@@ -293,13 +293,20 @@ namespace OrbitRender.UI.Export
         private OrbitDropdown SelectField(ExportControl control)
         {
             var items = control.options.Select(o => new OrbitDropdown.Item(o.id, o.label, o.group)).ToList();
-            var extra = control.key == "Preset" ? Localization.Get("user-preset-save-title")
-                : control.key == "EncoderChoice" ? Localization.Get("refresh-encoders") : null;
-            if (extra != null) items.Add(new OrbitDropdown.Item("__action", extra, null, true));
+            if (control.key == "Preset")
+            {
+                items.Add(new OrbitDropdown.Item("__save", Localization.Get("user-preset-save-title"), null, true));
+                if (session.SelectedUserPreset != null)
+                    items.Add(new OrbitDropdown.Item("__delete", Localization.Get("user-preset-delete"), null, true));
+            }
+            else if (control.key == "EncoderChoice")
+                items.Add(new OrbitDropdown.Item("__action", Localization.Get("refresh-encoders"), null, true));
             var dropdown = new OrbitDropdown(items, Convert.ToString(control.value), item => {
                 if (item.IsAction)
                 {
-                    if (control.key == "Preset") OpenPresetModal(); else Send(new { action = ExportActions.RefreshEncoders });
+                    if (item.Id == "__save") OpenPresetModal();
+                    else if (item.Id == "__delete") ConfirmDeletePreset();
+                    else Send(new { action = ExportActions.RefreshEncoders });
                     return;
                 }
                 Send(new { action = ExportActions.Field, key = control.key, value = item.Id });
@@ -355,7 +362,6 @@ namespace OrbitRender.UI.Export
                 || key == "prores-profile-note" || key == "Encoding" || key == "BitDepth") return view.sectionLabels[1];
             if (key == "OutputDirectory" || key == "browse-output" || key == "output-folder-help" || key == "storage"
                 || key == "FileNameFormat" || key == "Container" || key == "filename-preview") return view.sectionLabels[3];
-            if (key == "SaveAsDefault") return view.sectionLabels[10];
             if (key == "recover-audio") return view.sectionLabels[9];
             if (key == "ShowRenderPreview" || key == "OpenOutputFolder") return view.sectionLabels[6];
             return view.tabs[view.tab];
@@ -372,6 +378,21 @@ namespace OrbitRender.UI.Export
                 redrawAfterModal = true;
                 return null;
             });
+        }
+
+        private void ConfirmDeletePreset()
+        {
+            var name = session.SelectedUserPreset;
+            if (name == null) return;
+            ModalDialog dialog = null;
+            dialog = ModalDialog.Create("PresetDelete", Localization.Get("user-preset-delete-confirm"), 480f);
+            dialog.AddText(Localization.Format("user-preset-delete-question", name));
+            dialog.AddAction(Localization.Get("cancel"), () => dialog.Close());
+            dialog.AddAction(Localization.Get("user-preset-delete"), () => {
+                Send(new { action = ExportActions.PresetDelete });
+                dialog.Close();
+            }, true);
+            dialog.Show();
         }
 
         private void Update()

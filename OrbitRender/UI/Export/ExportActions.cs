@@ -7,6 +7,7 @@ namespace OrbitRender.UI.Export
         internal const string Tab = "tab";
         internal const string InsertVariable = "insert-variable";
         internal const string PresetSave = "preset-save";
+        internal const string PresetDelete = "preset-delete";
         internal const string SaveDefault = "save-default";
         internal const string BrowseOutput = "browse-output";
         internal const string OutputSave = "output-save";

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.UIElements;
 using OrbitRender.Core;
@@ -170,9 +171,9 @@ namespace OrbitRender.UI.Screens
             var row = UiToolkit.Div("rw-row");
             percent = Add(row, "rw-percent small");
             metrics = UiToolkit.Div("rw-metrics inline"); row.Add(metrics);
-            frames = Add(metrics, "rw-metric-value");
-            speed = Add(metrics, "rw-metric-value");
-            eta = Add(metrics, "rw-metric-value");
+            // One wrapping label: separate columns overflow the compact card when the numbers grow.
+            frames = Add(metrics, "rw-metric-value compact-metrics");
+            speed = new Label(); eta = new Label();
             card.Add(row);
             hint = Add(card, "rw-hint");
             Progress(card);
@@ -226,9 +227,17 @@ namespace OrbitRender.UI.Screens
             {
                 SetProgress((float)renderer.CapturedFrames / renderer.TotalFrames);
                 percent.text = renderer.ProgressPercentText ?? string.Empty;
-                frames.text = renderer.ProgressText ?? string.Empty;
                 speed.text = renderer.SpeedText ?? string.Empty;
                 eta.text = renderer.EtaText ?? string.Empty;
+                if (speed.parent == null)
+                {
+                    // Compact card: merge into one line and drop the long "finishes around" clock time.
+                    var etaShort = eta.text.Split('•')[0].Trim();
+                    string Tidy(string s) => System.Text.RegularExpressions.Regex.Replace(s ?? "", @"\s*•\s*", " • ");
+                    frames.text = Tidy(renderer.ProgressText) + "\n" + string.Join(" • ", new[] { Tidy(speed.text), etaShort }
+                        .Where(s => !string.IsNullOrEmpty(s)).ToArray());
+                }
+                else frames.text = renderer.ProgressText ?? string.Empty;
                 hint.text = RendererController.Queue.Active != null
                     ? Localization.Format("queue-remaining", RendererController.Queue.PendingCount)
                     : Localization.Get("hold-esc-for-1-second-to-cancel");

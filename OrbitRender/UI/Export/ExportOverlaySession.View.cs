@@ -42,8 +42,7 @@ namespace OrbitRender.UI.Export
             else { QueueControls(controls); controls.Add(Button(ExportActions.RecoverAudio, L("recovery-retry"))); }
             var footer = new List<ExportControl> {
                 new ExportControl { key = "FileNameFormat", kind = "text", label = L("filename-format"), value = v.FileNameFormat },
-                Select("Container", L("output-format"), (int)v.Container, new[] { Option(0, L("auto")), Option(1, ".mp4"), Option(2, ".ts"), Option(3, ".mkv"), Option(4, ".mov") }),
-                new ExportControl { key = "SaveAsDefault", kind = "toggle", label = L("save-these-values-as-the-default-renderer-settings"), value = draft.SaveAsDefault }
+                Select("Container", L("output-format"), (int)v.Container, new[] { Option(0, L("auto")), Option(1, ".mp4"), Option(2, ".ts"), Option(3, ".mkv"), Option(4, ".mov") })
             };
             OutputControls(footer);
             try
@@ -101,14 +100,8 @@ namespace OrbitRender.UI.Export
             var presets = builtins.Select((label, index) => new ExportOption("builtin:" + ((RendererPreset)index), label))
                 .Concat(UserRenderPresets.Items(Main.Settings).Where(p => p != null).Select(p => new ExportOption("user:" + p.Name, "Preset · " + p.Name))).ToArray();
             fields.Add(Select("Preset", L("preset"), selectedPreset ?? "builtin:" + draft.Preset, presets));
-            if (draft.Preset == RendererPreset.Custom)
-            {
-                fields.Add(Text("Width", L("width"))); fields.Add(Text("Height", L("height")));
-                if (v.Codec != VideoCodec.ProRes) fields.Add(Text("BitrateMbps", L("bitrate") + " (Mbps)"));
-            }
-            else fields.Add(Note("preset-output", v.Codec == VideoCodec.ProRes
-                ? Localization.Format("prores-preset-output", draft.Text["Width"], draft.Text["Height"], draft.Text["Fps"], draft.Text["VideoFps"], ProResProfiles.DisplayName(v.ProResProfile))
-                : Localization.Format("preset-output", draft.Text["Width"], draft.Text["Height"], draft.Text["Fps"], draft.Text["VideoFps"], draft.Text["BitrateMbps"])));
+            fields.Add(Text("Width", L("width"))); fields.Add(Text("Height", L("height")));
+            if (v.Codec != VideoCodec.ProRes) fields.Add(Text("BitrateMbps", L("bitrate") + " (Mbps)"));
             fields.Add(Text("Fps", L("ingame-fps"))); fields.Add(Text("VideoFps", L("video-fps")));
             VideoEncodingControls(fields);
             fields.Add(Toggle("CaptureAudio", L("capture-audio")));

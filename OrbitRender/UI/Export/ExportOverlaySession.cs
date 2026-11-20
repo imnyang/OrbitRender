@@ -60,6 +60,7 @@ namespace OrbitRender.UI.Export
                         tab = selectedTab; AudioPreview.Stop(); break;
                     case ExportActions.InsertVariable: InsertVariable(command); break;
                     case ExportActions.PresetSave: SavePreset(); break;
+                    case ExportActions.PresetDelete: DeletePreset(); break;
                     case ExportActions.SaveDefault: SaveDefaults(); message = Localization.Get("export-defaults-saved"); break;
                     case ExportActions.BrowseOutput: BrowseOutput(); break;
                     case ExportActions.OutputSave: PersistOutput(); break;
@@ -100,7 +101,6 @@ namespace OrbitRender.UI.Export
             if (key == "IcePlanetColor") { iceColor = value.Value<string>(); return; }
             if (key == "OutputDirectory") { Main.Settings.OutputDirectory = value.Value<string>() ?? ""; outputDirty = true; return; }
             if (key == "PresetName") { presetName = value.Value<string>() ?? ""; return; }
-            if (key == "SaveAsDefault") { draft.SaveAsDefault = value.Value<bool>(); return; }
             if (key == "Preset") { ApplyPreset(value.Value<string>()); return; }
             if (key == "EncoderChoice")
             {
@@ -113,6 +113,8 @@ namespace OrbitRender.UI.Export
             if (draft.Text.ContainsKey(key))
             {
                 draft.Text[key] = value.Value<string>() ?? "";
+                // Hand-edited resolution or bitrate no longer matches the built-in profile.
+                if (key == "Width" || key == "Height" || key == "BitrateMbps") draft.Preset = RendererPreset.Custom;
                 if (key == "AudioGainDb" && ExportDraft.Float(draft.Text[key], out var gain))
                 {
                     draft.Values.AudioGainDb = RendererSettings.ClampAudioGainDb(gain);
@@ -155,8 +157,7 @@ namespace OrbitRender.UI.Export
             var saved = UserRenderPresets.Items(Main.Settings).FirstOrDefault(p => p != null && p.Name == name);
             if (saved == null) throw new ArgumentException(Localization.Get("user-preset-missing"));
             var settings = new RendererSettings(); saved.ApplyTo(settings);
-            var saveDefault = draft.SaveAsDefault;
-            draft = ExportDraft.From(settings); draft.SaveAsDefault = saveDefault; selectedPreset = "user:" + saved.Name;
+            draft = ExportDraft.From(settings); selectedPreset = "user:" + saved.Name;
             overridePlanetColors = saved.OverridePlanetColors;
             fireColor = string.IsNullOrEmpty(saved.FirePlanetColor) ? nameof(PlanetColorPreset.DefaultRed) : saved.FirePlanetColor;
             iceColor = string.IsNullOrEmpty(saved.IcePlanetColor) ? nameof(PlanetColorPreset.DefaultBlue) : saved.IcePlanetColor;
@@ -209,7 +210,6 @@ namespace OrbitRender.UI.Export
         private void Render(bool selection)
         {
             EnsureIdle(); var options = ValidatedOptions(selection); CheckFfmpeg();
-            if (draft.SaveAsDefault) SaveDefaults();
             PersistOutput(); startRender(options);
         }
 
@@ -219,7 +219,6 @@ namespace OrbitRender.UI.Export
             var profile = RendererSettings.GetPresetProfile(draft.Preset);
             options.Width = options.Width ?? profile.Width; options.Height = options.Height ?? profile.Height;
             options.BitrateMbps = options.BitrateMbps ?? profile.BitrateMbps;
-            if (draft.SaveAsDefault) SaveDefaults();
             PersistOutput();
             var label = string.Format("{0} · {1}x{2} / {3} FPS · {4} · {5}{6}", ExportFileName.LevelName,
                 options.Width, options.Height, options.VideoFps, draft.Values.Codec,
@@ -242,6 +241,21 @@ namespace OrbitRender.UI.Export
             var saved = UserRenderPresets.Items(Main.Settings).FirstOrDefault(p => p != null && p.Name == presetName.Trim());
             if (saved != null) { saved.OverridePlanetColors = overridePlanetColors; saved.FirePlanetColor = fireColor; saved.IcePlanetColor = iceColor; }
             Main.Settings.Save(Main.Entry); selectedPreset = "user:" + presetName.Trim(); presetName = "";
+        }
+
+        internal string SelectedUserPreset => selectedPreset != null && selectedPreset.StartsWith("user:", StringComparison.Ordinal)
+            ? selectedPreset.Substring(5) : null;
+
+        private void DeletePreset()
+        {
+            var name = SelectedUserPreset;
+            var items = UserRenderPresets.Items(Main.Settings);
+            var index = items.FindIndex(p => p != null && p.Name == name);
+            if (index < 0) throw new ArgumentException(Localization.Get("user-preset-missing"));
+            items.RemoveAt(index);
+            Main.Settings.Save(Main.Entry);
+            // Current values stay; only the saved entry goes away.
+            selectedPreset = null; draft.Preset = RendererPreset.Custom;
         }
 
         private void BrowseOutput()
