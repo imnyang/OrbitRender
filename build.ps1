@@ -91,7 +91,7 @@ if (!(Test-Path -LiteralPath "$GameDir/A Dance of Fire and Ice_Data/Managed/Asse
     throw 'Pass -GameDir with your ADOFAI installation.'
 }
 
-& "$PSScriptRoot/OneJSRuntime/prepare.ps1" -UnityEditor $UnityEditor
+& "$PSScriptRoot/UiToolkitRuntime/build-assets.ps1" -UnityEditor $UnityEditor
 
 & $MSBuildPath `
     OrbitRender.sln `

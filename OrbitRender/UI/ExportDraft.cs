@@ -47,7 +47,7 @@ namespace OrbitRender.UI
             var errors = ExportValidation.Check(Preset == RendererPreset.Custom, Text["Width"], Text["Height"],
                 EffectiveBitrate, Text["Fps"], Text["VideoFps"], Text["EndDelaySeconds"]);
             var compatibility = ExportValidation.ContainerError(Values.Codec, Values.Container);
-            if (compatibility != null) errors.Add(new ExportFieldError("output-format", compatibility, 4));
+            if (compatibility != null) errors.Add(new ExportFieldError("output-format", compatibility, -1));
             if (Values.CaptureAudio && (!Float(Text["AudioGainDb"], out var gain) || gain < RendererSettings.MinAudioGainDb || gain > RendererSettings.MaxAudioGainDb))
                 errors.Add(new ExportFieldError("AudioGainDb", "audio-gain-invalid"));
             return errors;
@@ -61,7 +61,7 @@ namespace OrbitRender.UI
             Float(Text["EndDelaySeconds"], out var delay);
             if (!Float(Text["AudioGainDb"], out var gain)) gain = Values.AudioGainDb;
             var options = new RenderRequestOptions {
-                Preset = Preset, BufferPolicy = v.BufferPolicy, EndDelaySeconds = delay,
+                Preset = Preset, EndDelaySeconds = delay,
                 CaptureAudio = v.CaptureAudio, AudioGainDb = RendererSettings.ClampAudioGainDb(gain),
                 AudioCodec = AudioCodecCatalog.CompatibleSelection(v.AudioCodec, OutputFormat.Extension(v.Container, v.Codec)),
                 ShowRenderPreview = v.ShowRenderPreview,

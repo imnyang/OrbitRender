@@ -225,8 +225,7 @@ namespace OrbitRender.Renderer
             get
             {
                 var report = new StringBuilder();
-                report.AppendLine("Encoder backend: " + (NativeBackend != null ? "native NVENC" : "FFmpeg")
-                    + "; started=" + started + "; disposed=" + disposed);
+                report.AppendLine("Encoder backend: FFmpeg; started=" + started + "; disposed=" + disposed);
                 try
                 {
                     report.AppendLine("FFmpeg command: " + process?.StartInfo.FileName + " " + process?.StartInfo.Arguments);

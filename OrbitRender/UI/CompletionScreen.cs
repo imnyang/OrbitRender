@@ -1,160 +1,93 @@
 using System;
 using UnityEngine;
-using UnityEngine.UI;
+using UnityEngine.UIElements;
 using UnityEngine.Video;
-using UnityEngine.EventSystems;
 using OrbitRender.Renderer;
 
 namespace OrbitRender.UI
 {
+    // Post-render player: the finished video on the left, details and actions on the right.
     internal static class CompletionScreen
     {
+        private const float ControlsHeight = 52f;
+
         private static VideoPlayer player;
-        private static RawImage video;
-        private static AspectRatioFitter aspect;
-        private static Slider seek;
-        private static Text playLabel, clock, status, frameLabel;
-        private static Button playButton;
-        private static Button fallbackButton;
-        private static Image[] fullscreenStrokes;
         private static AudioSource audio;
-        private static GameObject root;
+        private static UiRoot ui;
+        private static VisualElement root, stage, shell, controls, playIcon, fullscreenIcon;
+        private static Image video;
+        private static Slider seek;
+        private static Label clock, status, frameLabel;
+        private static Button playButton, fallbackButton;
         private static bool updatingSeek, firstFramePending, seeking, seekQueued;
         private static double seekTarget;
         private static long frameTarget;
         private static bool seekByFrame;
         private static int heldDirection, dismissedFrame = -1;
         private static float repeatAt;
-        private static GameObject playerShell;
-        private static RectTransform viewportRect, controlsRect;
-        private static CanvasGroup controlsGroup;
-        private static Image controlsBackground;
         private static float controlsReveal;
-        private static bool holdingControls;
-        private static bool expanded;
-        private static float layoutWidth, layoutHeight;
-        private static readonly Color Background = new Color(.055f, .05f, .068f);
-        private static readonly Color Surface = new Color(.10f, .09f, .12f);
-        private static readonly Color Muted = UguiFactory.Muted;
+        private static bool holdingControls, expanded, visible, playing;
 
         // Keep the closing key blocked for its entire frame, including game updates
         // that run after the player has dismissed this screen.
-        internal static bool BlocksInput => (root != null && root.activeInHierarchy && Main.Enabled)
+        internal static bool BlocksInput => (root != null && visible && Main.Enabled)
             || dismissedFrame == Time.frameCount;
 
-        internal static void Build(GameObject canvas, RendererController renderer)
+        internal static void Build(UiRoot owner, RendererController renderer)
         {
-            var scale = Mathf.Max(.1f, Mathf.Min(Screen.height / 900f, Screen.width / 1280f));
-            canvas.GetComponent<CanvasScaler>().scaleFactor = scale;
-            var width = Screen.width / scale;
-            var height = Screen.height / scale;
-            layoutWidth = width;
-            layoutHeight = height;
-            const float sidebar = UiLayout.CompletionSidebarWidth;
-            root = UguiFactory.Image(canvas.transform, "Completion", Background, true);
-            root.AddComponent<CompletionInputFocus>();
-            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
-            UguiFactory.Stretch(root.GetComponent<RectTransform>());
-            var side = UguiFactory.Image(root.transform, "Sidebar", Surface);
-            UguiFactory.Anchor(side.GetComponent<RectTransform>(), Vector2.zero, new Vector2(0, 1),
-                Vector2.zero, new Vector2(sidebar, 0));
-            Label(side.transform, "OrbitRender", 28, 28, sidebar - 56, 24, 18).fontStyle = FontStyle.Bold;
-            Label(side.transform, Localization.Get("export-complete"), 28, 92, sidebar - 56, 86, 28)
-                .fontStyle = FontStyle.Bold;
-            Rule(side.transform, 28, 202, sidebar - 56);
-            Label(side.transform, Localization.Get("time-spent"), 28, 228, sidebar - 56, 20, 11, Muted);
-            Label(side.transform, Duration(renderer.ElapsedSeconds), 28, 254, sidebar - 56, 40, 30)
-                .fontStyle = FontStyle.Bold;
-            Label(side.transform, Localization.Get("frames"), 28, 324, sidebar - 56, 20, 11, Muted);
-            Label(side.transform, renderer.CapturedFrames.ToString("N0"), 28, 350, sidebar - 56, 28, 20);
-            var shortcuts = Label(side.transform, Localization.Get("completion-shortcuts").Replace("\\n", "\n"),
-                28, height - 270, sidebar - 56, 168, 12, Muted);
-            shortcuts.lineSpacing = 1.35f;
-            TextButton(side.transform, Localization.Get("completion-back"), () => Dismiss(renderer),
-                28, height - 70, sidebar - 56, 42);
+            ui = owner;
+            owner.GameObject.AddComponent<CompletionTicker>();
+            root = UiToolkit.Div("cs");
+            root.pickingMode = PickingMode.Position;
+            visible = true;
+            owner.Root.Add(root);
 
-            var mainLeft = sidebar + 16;
-            var mainWidth = width - mainLeft - 16;
+            var main = UiToolkit.Div("cs-main"); root.Add(main);
+            stage = UiToolkit.Div("cs-stage"); main.Add(stage);
+            stage.RegisterCallback<GeometryChangedEvent>(_ => LayoutPlayer());
+            shell = UiToolkit.Div("cs-shell"); stage.Add(shell);
 
-            var shell = UguiFactory.Image(root.transform, "Player shell", Surface);
-            playerShell = shell;
-            var viewport = UguiFactory.Image(shell.transform, "Video viewport", Color.black, true);
-            viewportRect = viewport.GetComponent<RectTransform>();
-            var image = UguiFactory.New(viewport.transform, "Video", typeof(RawImage));
-            video = image.GetComponent<RawImage>();
-            video.raycastTarget = false;
-            video.color = Color.white;
-            UguiFactory.Stretch(video.rectTransform);
-            aspect = image.AddComponent<AspectRatioFitter>();
-            aspect.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
-            aspect.aspectRatio = 16f / 9f;
-            var click = viewport.AddComponent<Button>();
-            click.transition = Selectable.Transition.None;
-            DisableNavigation(click);
-            click.onClick.AddListener(TogglePlayback);
-            status = UguiFactory.Text(viewport.transform, Localization.Get("completion-loading"), 16,
-                TextAnchor.MiddleCenter, Muted);
-            UguiFactory.SetOffsets(status.rectTransform, 32, 20, 32, 20);
-            fallbackButton = TextButton(viewport.transform, Localization.Get("completion-open-video"),
-                () => Application.OpenURL(new Uri(renderer.OutputPath).AbsoluteUri), 0, 0, 160, 36);
-            UguiFactory.Anchor(fallbackButton.GetComponent<RectTransform>(), new Vector2(.5f, .5f), new Vector2(.5f, .5f),
-                new Vector2(-80, -70), new Vector2(80, -34));
-            fallbackButton.gameObject.SetActive(false);
-            frameLabel = UguiFactory.Text(viewport.transform, "", 12, TextAnchor.MiddleRight, UguiFactory.Foreground);
-            UguiFactory.Anchor(frameLabel.rectTransform, new Vector2(1, 0), new Vector2(1, 0),
-                new Vector2(-200, 12), new Vector2(-16, 36));
+            var viewport = UiToolkit.Div("cs-viewport"); shell.Add(viewport);
+            viewport.RegisterCallback<ClickEvent>(_ => TogglePlayback());
+            video = new Image { scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+            video.AddToClassList("cs-video"); viewport.Add(video);
+            status = UiToolkit.Text(Localization.Get("completion-loading"), "cs-status");
+            status.pickingMode = PickingMode.Ignore; viewport.Add(status);
+            fallbackButton = Plain(Localization.Get("completion-open-video"), () => OpenVideo(renderer));
+            fallbackButton.AddToClassList("cs-fallback");
+            fallbackButton.style.display = DisplayStyle.None;
+            viewport.Add(fallbackButton);
+            frameLabel = UiToolkit.Text("", "cs-frame"); frameLabel.pickingMode = PickingMode.Ignore;
+            frameLabel.style.display = DisplayStyle.None; viewport.Add(frameLabel);
 
-            var controls = UguiFactory.Image(shell.transform, "Playback controls", Surface, true);
-            controlsRect = controls.GetComponent<RectTransform>();
-            controlsRect.pivot = new Vector2(.5f, 0f);
-            controlsBackground = controls.GetComponent<Image>();
-            controlsGroup = controls.AddComponent<CanvasGroup>();
-            UguiFactory.Anchor(controlsRect, Vector2.zero, new Vector2(1, 0),
-                Vector2.zero, new Vector2(0, UiLayout.CompletionControlsHeight));
-            playButton = TextButton(controls.transform, "▶", TogglePlayback, 12, 10, 36, 32);
-            playLabel = playButton.GetComponent<Text>();
-            playLabel.fontSize = 18;
-            playLabel.alignment = TextAnchor.MiddleCenter;
-            playButton.interactable = false;
-            clock = Label(controls.transform, "0:00/0:00", 0, 0, 124, 32, 13, Muted);
-            UguiFactory.Anchor(clock.rectTransform, new Vector2(1, .5f), new Vector2(1, .5f),
-                new Vector2(-180, -16), new Vector2(-56, 16));
-            clock.alignment = TextAnchor.MiddleRight;
-            seek = UguiFactory.Slider(controls.transform, 0f, 1f, 0f, value => {
-                if (!updatingSeek && player != null) SeekTo(value * player.length);
-            });
-            UguiFactory.Anchor(seek.GetComponent<RectTransform>(), new Vector2(0, .5f), new Vector2(1, .5f),
-                new Vector2(60, -16), new Vector2(-196, 16));
-            DisableNavigation(seek);
-            seek.interactable = false;
-            var fullscreen = UguiFactory.Button(controls.transform, string.Empty, ToggleExpanded);
-            fullscreen.gameObject.name = "Fullscreen (F)";
-            fullscreen.GetComponent<Image>().color = Surface;
-            DisableNavigation(fullscreen);
-            UguiFactory.Anchor(fullscreen.GetComponent<RectTransform>(), new Vector2(1, .5f), new Vector2(1, .5f),
-                new Vector2(-48, -16), new Vector2(-12, 16));
-            fullscreenStrokes = new Image[8];
-            for (var i = 0; i < fullscreenStrokes.Length; i++)
-                fullscreenStrokes[i] = UguiFactory.Image(fullscreen.transform, "Fullscreen icon stroke", UguiFactory.Foreground)
-                    .GetComponent<Image>();
+            controls = UiToolkit.Div("cs-controls"); shell.Add(controls);
+            playButton = Plain("", TogglePlayback); playButton.AddToClassList("cs-icon-button");
+            playIcon = UiToolkit.Div("cs-icon"); playIcon.pickingMode = PickingMode.Ignore;
+            playIcon.style.backgroundImage = new StyleBackground(UiIcons.Play);
+            playButton.Add(playIcon); playButton.SetEnabled(false); controls.Add(playButton);
+            seek = new Slider(0f, 1f) { focusable = false }; seek.AddToClassList("cs-seek");
+            seek.RegisterValueChangedCallback(e => { if (!updatingSeek && player != null) SeekTo(e.newValue * player.length); });
+            seek.SetEnabled(false); controls.Add(seek);
+            clock = UiToolkit.Text("0:00/0:00", "cs-clock"); controls.Add(clock);
+            var fullscreen = Plain("", ToggleExpanded); fullscreen.AddToClassList("cs-icon-button");
+            fullscreenIcon = UiToolkit.Div("cs-icon"); fullscreenIcon.pickingMode = PickingMode.Ignore;
+            fullscreen.Add(fullscreenIcon); controls.Add(fullscreen);
             UpdateFullscreenIcon();
-            LayoutPlayer();
 
-            var filename = Label(root.transform, System.IO.Path.GetFileName(renderer.OutputPath),
-                mainLeft, height - 44, mainWidth - 192, 32, 14, Muted);
-            filename.alignment = TextAnchor.MiddleLeft;
-            filename.resizeTextForBestFit = true;
-            filename.resizeTextMinSize = 11;
-            filename.resizeTextMaxSize = 14;
-            TextButton(root.transform, Localization.Get("completion-open-folder"), renderer.OpenOutputFolder,
-                width - 184, height - 44, 168, 32).GetComponent<Text>().alignment = TextAnchor.MiddleRight;
+            var bottom = UiToolkit.Div("cs-bottom"); main.Add(bottom);
+            bottom.Add(UiToolkit.Text(System.IO.Path.GetFileName(renderer.OutputPath), "cs-filename"));
+            var openFolder = Plain(Localization.Get("completion-open-folder"), renderer.OpenOutputFolder);
+            openFolder.AddToClassList("link"); bottom.Add(openFolder);
 
-            player = root.AddComponent<VideoPlayer>();
+            BuildSidebar(renderer);
+
+            var host = owner.GameObject;
+            player = host.AddComponent<VideoPlayer>();
             player.playOnAwake = false;
             player.isLooping = false;
             player.renderMode = VideoRenderMode.APIOnly;
             player.audioOutputMode = VideoAudioOutputMode.AudioSource;
-            audio = root.AddComponent<AudioSource>();
+            audio = host.AddComponent<AudioSource>();
             audio.playOnAwake = false;
             audio.spatialBlend = 0f;
             audio.ignoreListenerPause = true;
@@ -168,17 +101,60 @@ namespace OrbitRender.UI
             player.prepareCompleted += Prepared;
             player.errorReceived += PlaybackError;
             player.seekCompleted += SeekCompleted;
+            ApplyControlsPresentation();
             try { player.Prepare(); }
             catch (Exception ex) { PlaybackError(player, ex.Message); }
         }
 
+        private static void BuildSidebar(RendererController renderer)
+        {
+            var side = UiToolkit.Div("cs-side"); root.Add(side);
+            var brand = UiToolkit.Div("cs-brand"); side.Add(brand);
+            if (UiToolkit.Logo != null) brand.Add(new Image { image = UiToolkit.Logo, scaleMode = ScaleMode.ScaleToFit }.With("cs-logo"));
+            brand.Add(UiToolkit.Text("OrbitRender", "cs-brand-name"));
+            side.Add(UiToolkit.Text(Localization.Get("export-complete"), "cs-heading"));
+            side.Add(UiToolkit.Div("cs-rule"));
+            var profile = renderer.CompletedProfile;
+            void Detail(string name, string value)
+            {
+                var pair = UiToolkit.Div("cs-detail"); side.Add(pair);
+                pair.Add(UiToolkit.Text(name, "cs-detail-name"));
+                pair.Add(UiToolkit.Text(value, "cs-detail-value"));
+            }
+            if (profile != null)
+            {
+                Detail(Localization.Get("export-section-video"), profile.Width + " × " + profile.Height + " / " + profile.VideoFps + " FPS");
+                Detail(Localization.Get("video-encoder"), profile.FfmpegCodec + " · " + profile.ContainerExtension);
+            }
+            Detail(Localization.Get("time-spent"), Duration(renderer.ElapsedSeconds));
+            Detail(Localization.Get("frames"), renderer.CapturedFrames.ToString("N0"));
+            try { Detail("File size", RenderResources.Size(new System.IO.FileInfo(renderer.OutputPath).Length)); } catch (System.IO.IOException) { }
+
+            var actions = UiToolkit.Div("cs-actions"); side.Add(actions);
+            actions.Add(Plain(Localization.Get("completion-open-video"), () => OpenVideo(renderer), true));
+            actions.Add(Plain(Localization.Get("completion-open-folder"), renderer.OpenOutputFolder));
+            actions.Add(Plain(Localization.Get("export-video"), () => { Dismiss(renderer); ExportVideoDialog.Open(ADOBase.editor); }));
+            var back = Plain(Localization.Get("completion-back"), () => Dismiss(renderer));
+            back.AddToClassList("link"); actions.Add(back);
+        }
+
+        // Global player shortcuts own Space and the arrows, so nothing here takes
+        // keyboard focus: a clicked button must not also fire on Space.
+        private static Button Plain(string caption, Action action, bool primary = false)
+        {
+            var button = UiToolkit.Button(caption, action, primary);
+            button.focusable = false;
+            return button;
+        }
+
+        private static void OpenVideo(RendererController renderer) => Application.OpenURL(new Uri(renderer.OutputPath).AbsoluteUri);
+
         private static void Prepared(VideoPlayer source)
         {
             if (source != player) return;
-            aspect.aspectRatio = source.width / (float)Math.Max(1u, source.height);
-            status.gameObject.SetActive(false);
-            playButton.interactable = true;
-            seek.interactable = source.canSetTime && source.length > 0;
+            status.style.display = DisplayStyle.None;
+            playButton.SetEnabled(true);
+            seek.SetEnabled(source.canSetTime && source.length > 0);
             // Decode the poster frame without playing sound or starting playback.
             firstFramePending = true;
             source.sendFrameReadyEvents = true;
@@ -208,11 +184,11 @@ namespace OrbitRender.UI
             FinishFirstFrame(source);
             seeking = seekQueued = false;
             source.Stop();
-            video.texture = null;
-            status.gameObject.SetActive(true);
+            video.image = null;
+            status.style.display = DisplayStyle.Flex;
             status.text = Localization.Get("completion-preview-unavailable");
-            fallbackButton.gameObject.SetActive(true);
-            playButton.interactable = seek.interactable = false;
+            fallbackButton.style.display = DisplayStyle.Flex;
+            playButton.SetEnabled(false); seek.SetEnabled(false);
             Main.Entry.Logger.Log("[UI] Completed video preview unavailable: " + message);
         }
 
@@ -283,73 +259,62 @@ namespace OrbitRender.UI
         {
             dismissedFrame = Time.frameCount;
             renderer.DismissCompletion();
-            if (root != null) root.SetActive(false);
+            if (root != null) root.style.display = DisplayStyle.None;
+            visible = false;
             if (player != null) player.Pause();
         }
 
         private static void ToggleExpanded()
         {
-            if (root == null || playerShell == null) return;
+            if (root == null) return;
             expanded = !expanded;
-            foreach (Transform child in root.transform)
-                if (child.gameObject != playerShell) child.gameObject.SetActive(!expanded);
+            if (expanded) root.AddToClassList("expanded"); else root.RemoveFromClassList("expanded");
             LayoutPlayer();
             UpdateFullscreenIcon();
         }
 
         private static void UpdateFullscreenIcon()
         {
-            if (fullscreenStrokes == null) return;
-            // Four outward corners for enter, four inward corners for exit.
-            // Build the icon from quads so it does not depend on font glyphs.
-            var corner = expanded ? 4f : 9f;
-            for (var i = 0; i < 4; i++)
-            {
-                var x = (i & 1) == 0 ? -1f : 1f;
-                var y = (i & 2) == 0 ? -1f : 1f;
-                UguiFactory.Anchor(fullscreenStrokes[i * 2].rectTransform, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
-                    new Vector2(Mathf.Min(x * 4, x * 9) - 1, y * corner - 1),
-                    new Vector2(Mathf.Max(x * 4, x * 9) + 1, y * corner + 1));
-                UguiFactory.Anchor(fullscreenStrokes[i * 2 + 1].rectTransform, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
-                    new Vector2(x * corner - 1, Mathf.Min(y * 4, y * 9) - 1),
-                    new Vector2(x * corner + 1, Mathf.Max(y * 4, y * 9) + 1));
-            }
+            if (fullscreenIcon == null) return;
+            fullscreenIcon.style.backgroundImage = new StyleBackground(expanded ? UiIcons.Collapse : UiIcons.Expand);
         }
 
+        // Size the shell so the 16:9 viewport and its control bar fit the stage;
+        // fitting the video alone would leave a differently shaped player.
         private static void LayoutPlayer()
         {
-            var layout = UiLayout.CompletionPlayer(layoutWidth, layoutHeight, expanded);
+            if (shell == null || stage == null) return;
             if (expanded)
             {
                 // The controls overlay the full-size video; showing them must
                 // never shrink or move the picture.
-                UguiFactory.Stretch(playerShell.GetComponent<RectTransform>());
-                playerShell.GetComponent<Image>().color = Color.black;
-                Place(viewportRect, layout.Left, layout.Top, layout.Width, layout.VideoHeight);
-                controlsBackground.color = new Color(0f, 0f, 0f, .82f);
+                shell.style.width = StyleKeyword.Null; shell.style.height = StyleKeyword.Null;
             }
             else
             {
-                Place(playerShell.GetComponent<RectTransform>(), layout.Left, layout.Top,
-                    layout.Width, layout.VideoHeight + UiLayout.CompletionControlsHeight);
-                playerShell.GetComponent<Image>().color = Surface;
-                UguiFactory.SetOffsets(viewportRect, 0, UiLayout.CompletionControlsHeight, 0, 0);
-                controlsBackground.color = Surface;
+                var width = stage.layout.width; var height = stage.layout.height;
+                if (float.IsNaN(width) || width <= 0f || height <= ControlsHeight) return;
+                var videoWidth = Math.Min(width, (height - ControlsHeight) * 16f / 9f);
+                shell.style.width = videoWidth;
+                shell.style.height = videoWidth * 9f / 16f + ControlsHeight;
             }
             holdingControls = false;
             controlsReveal = expanded ? 0 : 1;
             ApplyControlsPresentation();
         }
 
-        // Run before uGUI's input module so hidden controls cannot intercept a
-        // click, and a held slider drag keeps the overlay visible off the bar.
+        // Runs every frame so hidden controls cannot intercept a click, and a held
+        // slider drag keeps the overlay visible while the pointer leaves the bar.
         internal static void UpdateControlsPresentation()
         {
-            if (controlsRect == null || root == null || !root.activeInHierarchy) return;
+            if (controls == null || root == null || !visible) return;
+            ui.Root.panel?.focusController?.focusedElement?.Blur();
             if (!expanded) return;
-            var pointer = (Vector2)Input.mousePosition;
-            var overBottom = RectTransformUtility.RectangleContainsScreenPoint(root.GetComponent<RectTransform>(), pointer, null)
-                && pointer.y <= (UiLayout.CompletionControlsHeight + 24f) * Screen.height / layoutHeight;
+            var panel = ui.Root.panel;
+            if (panel == null) return;
+            var pointer = RuntimePanelUtils.ScreenToPanel(panel, new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y));
+            var bounds = root.worldBound;
+            var overBottom = bounds.Contains(pointer) && pointer.y >= bounds.yMax - (ControlsHeight + 24f);
             if (Input.GetMouseButtonDown(0) && overBottom) holdingControls = true;
             if (!Input.GetMouseButton(0)) holdingControls = false;
             controlsReveal = Mathf.MoveTowards(controlsReveal, overBottom || holdingControls ? 1 : 0,
@@ -359,16 +324,16 @@ namespace OrbitRender.UI
 
         private static void ApplyControlsPresentation()
         {
+            if (controls == null) return;
             var eased = controlsReveal * controlsReveal * (3f - 2f * controlsReveal);
-            controlsRect.anchoredPosition = new Vector2(0, -(1 - eased) * UiLayout.CompletionControlsHeight);
-            controlsGroup.alpha = eased;
-            controlsGroup.blocksRaycasts = controlsReveal > .05f;
-            controlsGroup.interactable = controlsReveal > .05f;
+            controls.style.opacity = eased;
+            controls.style.translate = new Translate(0f, (1f - eased) * ControlsHeight);
+            controls.style.display = eased > .02f || !expanded ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
         private static void HandleKeyboard(RendererController renderer)
         {
-            if (NoticeModal.IsOpen) return;
+            if (ModalDialog.IsAnyOpen) return;
             if (Input.GetKeyDown(KeyCode.Escape))
             {
                 if (expanded) ToggleExpanded();
@@ -409,21 +374,27 @@ namespace OrbitRender.UI
             HandleKeyboard(renderer);
             if (!renderer.CompletionVisible) return;
             if (player == null || !player.isPrepared) return;
-            video.texture = player.texture;
-            playLabel.text = player.isPlaying && !firstFramePending ? "Ⅱ" : "▶";
+            if (video.image != player.texture) video.image = player.texture;
+            var isPlaying = player.isPlaying && !firstFramePending;
+            if (isPlaying != playing)
+            {
+                playing = isPlaying;
+                playIcon.style.backgroundImage = new StyleBackground(isPlaying ? UiIcons.Pause : UiIcons.Play);
+            }
             var position = seeking ? seekTarget : player.time;
             clock.text = Duration(position) + "/" + Duration(player.length);
-            frameLabel.gameObject.SetActive(seekByFrame && !player.isPlaying && !firstFramePending && player.frame >= 0);
-            if (frameLabel.gameObject.activeSelf)
+            var showFrame = seekByFrame && !player.isPlaying && !firstFramePending && player.frame >= 0;
+            frameLabel.style.display = showFrame ? DisplayStyle.Flex : DisplayStyle.None;
+            if (showFrame)
                 frameLabel.text = Localization.Format("completion-frame", seeking && seekByFrame ? frameTarget + 1 : player.frame + 1);
             updatingSeek = true;
-            try { seek.value = player.length > 0 ? (float)(position / player.length) : 0f; }
+            try { seek.SetValueWithoutNotify(player.length > 0 ? (float)(position / player.length) : 0f); }
             finally { updatingSeek = false; }
         }
 
         internal static void Dispose()
         {
-            if (root != null) root.SetActive(false);
+            if (root != null) root.style.display = DisplayStyle.None;
             if (player != null)
             {
                 player.prepareCompleted -= Prepared;
@@ -432,13 +403,11 @@ namespace OrbitRender.UI
                 player.seekCompleted -= SeekCompleted;
                 player.Stop();
             }
-            player = null; audio = null; root = playerShell = null;
-            video = null; aspect = null; seek = null;
-            playLabel = clock = status = frameLabel = null; playButton = fallbackButton = null;
-            fullscreenStrokes = null;
-            viewportRect = controlsRect = null;
-            controlsGroup = null; controlsBackground = null;
-            controlsReveal = 0; holdingControls = false;
+            player = null; audio = null; ui = null;
+            root = stage = shell = controls = playIcon = fullscreenIcon = null;
+            video = null; seek = null;
+            clock = status = frameLabel = null; playButton = fallbackButton = null;
+            controlsReveal = 0; holdingControls = false; visible = false; playing = false;
             firstFramePending = seeking = seekQueued = seekByFrame = updatingSeek = false;
             heldDirection = 0;
             expanded = false;
@@ -451,59 +420,12 @@ namespace OrbitRender.UI
             return time.TotalHours >= 1 ? string.Format("{0}:{1:D2}:{2:D2}", (int)time.TotalHours, time.Minutes, time.Seconds)
                 : string.Format("{0}:{1:D2}", (int)time.TotalMinutes, time.Seconds);
         }
-
-        private static Text Label(Transform parent, string value, float left, float top, float width, float height,
-            int size = 16, Color? color = null)
-        {
-            var label = UguiFactory.Text(parent, value.Replace("\\n", "\n"), size, TextAnchor.UpperLeft, color ?? UguiFactory.Foreground);
-            Place(label.rectTransform, left, top, width, height);
-            return label;
-        }
-
-        private static Button TextButton(Transform parent, string caption, Action action,
-            float left, float top, float width, float height)
-        {
-            var button = UguiFactory.TextButton(parent, caption, action);
-            button.GetComponent<Text>().fontSize = 14;
-            Place(button.GetComponent<RectTransform>(), left, top, width, height);
-            var colors = button.colors;
-            colors.normalColor = UguiFactory.Foreground;
-            button.colors = colors;
-            DisableNavigation(button);
-            return button;
-        }
-
-        private static void DisableNavigation(Selectable selectable)
-        {
-            // Global player shortcuts own Space and arrows, even after a mouse click.
-            selectable.navigation = new Navigation { mode = Navigation.Mode.None };
-        }
-
-        private static void Rule(Transform parent, float left, float top, float width)
-        {
-            var rule = UguiFactory.Image(parent, "Divider", new Color(.20f, .18f, .23f));
-            Place(rule.GetComponent<RectTransform>(), left, top, width, 1);
-        }
-
-        private static void Place(RectTransform rect, float left, float top, float width, float height)
-        {
-            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 1f);
-            rect.anchoredPosition = new Vector2(left, -top);
-            rect.sizeDelta = new Vector2(width, height);
-        }
     }
 
-    // Clear selection before uGUI processes Submit/Move. Otherwise Space can
-    // both activate the last clicked button and toggle playback, and arrows can
-    // change the focused slider in addition to seeking by the requested amount.
+    // Runs before the rest of the frame so the controls react to the same pointer state.
     [DefaultExecutionOrder(-32000)]
-    internal sealed class CompletionInputFocus : MonoBehaviour
+    internal sealed class CompletionTicker : MonoBehaviour
     {
-        private void Update()
-        {
-            CompletionScreen.UpdateControlsPresentation();
-            if (EventSystem.current != null && EventSystem.current.currentSelectedGameObject != null)
-                EventSystem.current.SetSelectedGameObject(null);
-        }
+        private void Update() => CompletionScreen.UpdateControlsPresentation();
     }
 }

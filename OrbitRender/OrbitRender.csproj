@@ -14,7 +14,6 @@
   <FrameworkPathOverride Condition="Exists('../packages/net48/build/.NETFramework/v4.8')">$(MSBuildProjectDirectory)/../packages/net48/build/.NETFramework/v4.8</FrameworkPathOverride>
  </PropertyGroup>
  <ItemGroup>
-  <ProjectReference Include="../OneJSRuntime/OneJSRuntime.csproj" />
   <Reference Include="System"/><Reference Include="System.Core"/><Reference Include="System.Data"/><Reference Include="System.Xml"/>
   <Reference Include="System.IO.Compression"/><Reference Include="System.IO.Compression.FileSystem"/>
   <Reference Include="$(ManagedDir)/netstandard.dll"><Private>false</Private></Reference>
@@ -48,6 +47,7 @@
   <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
  </Content>
  <EmbeddedResource Include="Localization/*.ftl" />
+ <EmbeddedResource Include="../UiToolkitRuntime/Assets/Logo.png"><LogicalName>OrbitRender.Logo.png</LogicalName></EmbeddedResource>
  <Content Include="Native/windows-x64/orbitrender_rs.dll" Condition="Exists('Native/windows-x64/orbitrender_rs.dll')"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
  <Content Include="Native/windows-x64/THIRD-PARTY-LICENSES.txt" Condition="Exists('Native/windows-x64/THIRD-PARTY-LICENSES.txt')"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
  <Content Include="Native/windows-x64/LICENSE_NATIVE" Condition="Exists('Native/windows-x64/LICENSE_NATIVE')"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
@@ -67,30 +67,18 @@
   </ItemGroup>
   <Copy SourceFiles="@(NativeDistributionContent)" DestinationFiles="@(NativeDistributionContent->'$(TargetDir)%(TargetName)')" />
  </Target>
- <Target Name="PrepareOneJSDistribution">
-  <Error Condition="!Exists('../web/dist-onejs/app.js')" Text="Build the OneJS overlay first: bun run --cwd web build:onejs" />
-  <Error Condition="!Exists('../web/dist-onejs/logo.png')" Text="Build the OneJS logo first: bun run --cwd web build:onejs" />
-  <Error Condition="!Exists('../OneJSRuntime/bin/Release/onejs/assets/windows-x64/ui.bundle')" Text="Build Unity UI assets first: OneJSRuntime/build-assets.ps1" />
+ <Target Name="PrepareUiToolkitDistribution">
+  <Error Condition="!Exists('../OrbitRender/bin/Release/ui/windows-x64/ui.bundle')" Text="Build Unity UI Toolkit assets first: UiToolkitRuntime/build-assets.ps1" />
+  <Error Condition="!Exists('../OrbitRender/bin/Release/ui/linux-x64/ui.bundle')" Text="Build Unity UI Toolkit assets first: UiToolkitRuntime/build-assets.ps1" />
+  <Error Condition="!Exists('../OrbitRender/bin/Release/ui/macos/ui.bundle')" Text="Build Unity UI Toolkit assets first: UiToolkitRuntime/build-assets.ps1" />
   <ItemGroup>
-   <OneJSManaged Include="../OneJSRuntime/bin/$(Configuration)/OrbitRender.OneJS.dll;../OneJSRuntime/bin/$(Configuration)/OneJS.Common.dll;../OneJSRuntime/bin/$(Configuration)/OneJS.CustomStyleSheets.6.3.dll;../OneJSRuntime/bin/$(Configuration)/ExCSS.Unity.dll" />
-   <OneJSDistribution Include="../web/dist-onejs/app.js"><TargetPath>onejs/app.js</TargetPath></OneJSDistribution>
-   <OneJSDistribution Include="../web/dist-onejs/logo.png"><TargetPath>onejs/logo.png</TargetPath></OneJSDistribution>
-   <OneJSDistribution Include="../OneJSRuntime/bin/Release/onejs/assets/windows-x64/ui.bundle"><TargetPath>onejs/assets/windows-x64/ui.bundle</TargetPath></OneJSDistribution>
-   <OneJSDistribution Include="../OneJSRuntime/bin/Release/onejs/assets/linux-x64/ui.bundle"><TargetPath>onejs/assets/linux-x64/ui.bundle</TargetPath></OneJSDistribution>
-   <OneJSDistribution Include="../OneJSRuntime/bin/Release/onejs/assets/macos/ui.bundle"><TargetPath>onejs/assets/macos/ui.bundle</TargetPath></OneJSDistribution>
-   <OneJSDistribution Include="../packages/OneJS/Puerts/Plugins/x86_64/puerts.dll"><TargetPath>onejs/native/windows-x64/puerts.dll</TargetPath></OneJSDistribution>
-   <OneJSDistribution Include="../packages/OneJS/Puerts/Plugins/x86_64/libpuerts.so"><TargetPath>onejs/native/linux-x64/libpuerts.so</TargetPath></OneJSDistribution>
-   <OneJSDistribution Include="../packages/OneJS/Puerts/Plugins/macOS/puerts.bundle"><TargetPath>onejs/native/macos/puerts.bundle</TargetPath></OneJSDistribution>
-   <OneJSDistribution Include="../packages/OneJS/LICENSE.~"><TargetPath>docs/LICENSE_ONEJS</TargetPath></OneJSDistribution>
-   <OneJSDistribution Include="../packages/OneJS/Puerts/LICENSE"><TargetPath>docs/LICENSE_PUERTS</TargetPath></OneJSDistribution>
-   <OneJSDistribution Include="../OneJSRuntime/LICENSE_EXCSS"><TargetPath>docs/LICENSE_EXCSS</TargetPath></OneJSDistribution>
-   <OneJSDistribution Include="../web/node_modules/onejs-preact/LICENSE"><TargetPath>docs/LICENSE_ONEJS_PREACT</TargetPath></OneJSDistribution>
-   <OneJSDistribution Include="../web/node_modules/onejs-core/LICENSE"><TargetPath>docs/LICENSE_ONEJS_CORE</TargetPath></OneJSDistribution>
+   <UiToolkitDistribution Include="../OrbitRender/bin/Release/ui/windows-x64/ui.bundle"><TargetPath>ui/windows-x64/ui.bundle</TargetPath></UiToolkitDistribution>
+   <UiToolkitDistribution Include="../OrbitRender/bin/Release/ui/linux-x64/ui.bundle"><TargetPath>ui/linux-x64/ui.bundle</TargetPath></UiToolkitDistribution>
+   <UiToolkitDistribution Include="../OrbitRender/bin/Release/ui/macos/ui.bundle"><TargetPath>ui/macos/ui.bundle</TargetPath></UiToolkitDistribution>
   </ItemGroup>
-  <Copy SourceFiles="@(OneJSManaged)" DestinationFolder="$(TargetDir)" />
-  <Copy SourceFiles="@(OneJSDistribution)" DestinationFiles="@(OneJSDistribution->'$(TargetDir)%(TargetPath)')" />
+  <Copy SourceFiles="@(UiToolkitDistribution)" DestinationFiles="@(UiToolkitDistribution->'$(TargetDir)%(TargetPath)')" />
  </Target>
- <Target Name="CreateDistributionZip" AfterTargets="Build" DependsOnTargets="PrepareOneJSDistribution;BuildNativeDistribution">
+ <Target Name="CreateDistributionZip" AfterTargets="Build" DependsOnTargets="PrepareUiToolkitDistribution;BuildNativeDistribution">
   <PropertyGroup>
    <DistributionDirectory>$(MSBuildProjectDirectory)/../Build</DistributionDirectory>
    <DistributionStagingDirectory>$(MSBuildProjectDirectory)/obj/$(Configuration)/Distribution</DistributionStagingDirectory>
@@ -102,8 +90,7 @@
   <RemoveDir Directories="$(DistributionStagingDirectory)" />
   <MakeDir Directories="$(DistributionDirectory);$(DistributionStagingDirectory)" />
   <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(DistributionStagingDirectory)" />
-  <Copy SourceFiles="@(OneJSDistribution)" DestinationFiles="@(OneJSDistribution->'$(DistributionStagingDirectory)/%(TargetPath)')" />
-  <Copy SourceFiles="@(OneJSManaged)" DestinationFolder="$(DistributionStagingDirectory)" />
+  <Copy SourceFiles="@(UiToolkitDistribution)" DestinationFiles="@(UiToolkitDistribution->'$(DistributionStagingDirectory)/%(TargetPath)')" />
   <Copy SourceFiles="@(NativeDistributionContent)" DestinationFiles="@(NativeDistributionContent->'$(DistributionStagingDirectory)/%(TargetName)')" />
   <MakeDir Directories="$(DistributionStagingDirectory)/ipc;$(TargetDir)/ipc" />
   <Copy SourceFiles="../ipc/vendor/AdofaiIpc.Contracts.dll;../ipc/vendor/AdofaiIpc.Loader.dll" DestinationFolder="$(DistributionStagingDirectory)" />

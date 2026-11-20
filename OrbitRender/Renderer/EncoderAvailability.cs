@@ -49,7 +49,7 @@ namespace OrbitRender.Renderer
         }
 
         private static readonly Dictionary<string, Result> Cache = new Dictionary<string, Result>();
-        private static readonly SemaphoreSlim ProbeSlot = new SemaphoreSlim(1, 1);
+        private static readonly SemaphoreSlim ProbeSlot = new SemaphoreSlim(2, 2);
         internal static void Refresh() { lock (Cache) Cache.Clear(); }
         internal static Result Get(string executable, VideoCodec codec, VideoBitDepth depth, VideoContainer container,
             ProResProfile proResProfile = ProResProfile.HQ)

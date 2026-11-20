@@ -145,7 +145,7 @@ namespace OrbitRender
         public float AudioGainDb = 0f;
 
         [Draw(DrawType.Ignore)]
-        public AudioCodec AudioCodec = AudioCodec.Auto;
+        public AudioCodec AudioCodec = AudioCodec.AAC;
 
         [Draw("Show render preview", DrawType.Toggle)]
         public bool ShowRenderPreview = true;
@@ -334,7 +334,7 @@ namespace OrbitRender
             EndDelaySeconds = 2f;
             CaptureAudio = true;
             AudioGainDb = 0f;
-            AudioCodec = AudioCodec.Auto;
+            AudioCodec = AudioCodec.AAC;
             ShowRenderPreview = true;
             BufferPolicy = OrbitRender.Renderer.FrameBufferPolicy.Balanced;
             BgaMode = false;

@@ -39,6 +39,16 @@ namespace OrbitRender
             }
         }
 
+        internal static bool IsEditorOverlayScene
+        {
+            get
+            {
+                var editor = ADOBase.editor;
+                return SceneManager.GetActiveScene().name == "scnEditor"
+                    && (editor == null || !editor.playMode);
+            }
+        }
+
         public static bool Load(UnityModManager.ModEntry entry)
         {
             Entry = entry;
@@ -71,7 +81,8 @@ namespace OrbitRender
                     {
                         AudioPreview.Stop();
                         ExportVideoDialog.CloseDialog();
-                        NoticeModal.Close();
+                        ModalDialog.CloseAll();
+                        ErrorToast.Close();
                         RendererController.Instance?.StopAndClean();
                     }
                     Enabled = enabled;
@@ -88,15 +99,16 @@ namespace OrbitRender
                 entry.OnUpdate = (mod, deltaTime) =>
                 {
                     UpdateManager.PumpMainThread();
-                    if (!IsBatchMode && !PresetSaveModal.IsOpen && !NoticeModal.IsOpen)
+                    if (!IsBatchMode && !ModalDialog.IsAnyOpen)
                         Settings?.UpdateExportHotkeyCapture();
                 };
                 entry.OnUnload = mod =>
                 {
                     DiagnosticContext.Stop();
                     ExportVideoDialog.CloseDialog();
-                    OneJsOverlay.Dispose();
-                    NoticeModal.Close();
+                    UiToolkitOverlay.Dispose();
+                    ModalDialog.CloseAll();
+                    ErrorToast.Close();
                     AudioPreview.Stop();
                     RendererController.Instance?.StopAndClean();
                     OrbitRender.Patches.RenderTimingPatches.Remove();

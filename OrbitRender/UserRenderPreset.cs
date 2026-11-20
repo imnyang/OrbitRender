@@ -16,7 +16,7 @@ namespace OrbitRender
         public float EndDelaySeconds = 2f;
         public bool CaptureAudio = true;
         public float AudioGainDb = 0f;
-        public AudioCodec AudioCodec = AudioCodec.Auto;
+        public AudioCodec AudioCodec = AudioCodec.AAC;
         public bool ShowRenderPreview = true;
         public OrbitRender.Renderer.FrameBufferPolicy BufferPolicy = OrbitRender.Renderer.FrameBufferPolicy.Balanced;
         public bool BgaMode = false;
@@ -35,6 +35,10 @@ namespace OrbitRender
         public VideoContainer Container = VideoContainer.Auto;
         public string FileNameFormat = OutputFormat.DefaultFileName;
         public bool OpenOutputFolder = true;
+        // Game-settings tab: render-only planet colors live in the export session, not RendererSettings.
+        public bool OverridePlanetColors = false;
+        public string FirePlanetColor = "DefaultRed";
+        public string IcePlanetColor = "DefaultBlue";
 
         internal static UserRenderPreset Capture(string name, RendererSettings settings)
         {

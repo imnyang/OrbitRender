@@ -23,7 +23,9 @@ namespace OrbitRender.UI
         private string inputErrorField = "";
         private int tab, revision, focusSerial;
         private int focusCursor = -1;
-        private bool help, filenameHelp, outputDirty;
+        private bool outputDirty;
+        private bool overridePlanetColors;
+        private string fireColor = nameof(PlanetColorPreset.DefaultRed), iceColor = nameof(PlanetColorPreset.DefaultBlue);
         private bool messageIsError;
 
         internal ExportOverlaySession(scnEditor editor, Action<RenderRequestOptions> startRender, Action startQueue, Action<string> recoverAudio)
@@ -49,10 +51,8 @@ namespace OrbitRender.UI
                     case "field": SetField(command.Value<string>("key"), command["value"]); break;
                     case "tab":
                         var selectedTab = command.Value<int>("value");
-                        if (selectedTab < 0 || selectedTab > 4) throw new ArgumentOutOfRangeException("tab");
+                        if (selectedTab < 0 || selectedTab > 2) throw new ArgumentOutOfRangeException("tab");
                         tab = selectedTab; AudioPreview.Stop(); break;
-                    case "help": help = !help; break;
-                    case "filename-help": filenameHelp = !filenameHelp; break;
                     case "insert-variable": InsertVariable(command); break;
                     case "preset-save": SavePreset(); break;
                     case "save-default": SaveDefaults(); message = Localization.Get("export-defaults-saved"); break;
@@ -90,6 +90,9 @@ namespace OrbitRender.UI
 
         private void SetField(string key, JToken value)
         {
+            if (key == "OverridePlanetColors") { overridePlanetColors = value.Value<bool>(); return; }
+            if (key == "FirePlanetColor") { fireColor = value.Value<string>(); return; }
+            if (key == "IcePlanetColor") { iceColor = value.Value<string>(); return; }
             if (key == "OutputDirectory") { Main.Settings.OutputDirectory = value.Value<string>() ?? ""; outputDirty = true; return; }
             if (key == "PresetName") { presetName = value.Value<string>() ?? ""; return; }
             if (key == "SaveAsDefault") { draft.SaveAsDefault = value.Value<bool>(); return; }
@@ -99,7 +102,7 @@ namespace OrbitRender.UI
                 var parts = (value.Value<string>() ?? "").Split(':');
                 var available = SettingsUi.AvailableEncoders(draft.Values.BitDepth, draft.Values.Container, draft.Values.ProResProfile);
                 var choice = available.Choices.FirstOrDefault(c => parts.Length == 2 && ((int)c.Codec).ToString() == parts[0] && ((int)c.Encoder).ToString() == parts[1]);
-                if (!available.Complete || choice == null) throw new ArgumentException("인코더 검사가 끝난 뒤 사용 가능한 인코더를 선택하세요.");
+                if (choice == null) throw new ArgumentException("인코더 검사가 끝난 뒤 사용 가능한 인코더를 선택하세요.");
                 draft.Values.Codec = choice.Codec; draft.Values.Encoder = choice.Encoder; NormalizeAudio(); return;
             }
             if (draft.Text.ContainsKey(key))
@@ -149,6 +152,9 @@ namespace OrbitRender.UI
             var settings = new RendererSettings(); saved.ApplyTo(settings);
             var saveDefault = draft.SaveAsDefault;
             draft = ExportDraft.From(settings); draft.SaveAsDefault = saveDefault; selectedPreset = "user:" + saved.Name;
+            overridePlanetColors = saved.OverridePlanetColors;
+            fireColor = string.IsNullOrEmpty(saved.FirePlanetColor) ? nameof(PlanetColorPreset.DefaultRed) : saved.FirePlanetColor;
+            iceColor = string.IsNullOrEmpty(saved.IcePlanetColor) ? nameof(PlanetColorPreset.DefaultBlue) : saved.IcePlanetColor;
         }
 
         private RenderRequestOptions ValidatedOptions(bool selection = false)
@@ -160,10 +166,13 @@ namespace OrbitRender.UI
                 Focus(FieldKey(first.Field)); throw new ArgumentException(ErrorText(first));
             }
             try { OutputFormat.FileName(draft.Values.FileNameFormat, draft.FilenameVariables(filenameTime, filenameId)); }
-            catch (FormatException error) { tab = 4; Focus("FileNameFormat"); throw new ArgumentException(Localization.Format("filename-template-error", error.Message)); }
+            catch (FormatException error) { tab = 0; Focus("FileNameFormat"); throw new ArgumentException(Localization.Format("filename-template-error", error.Message)); }
             var options = draft.CreateOptions();
+            if (overridePlanetColors) {
+                options.FirePlanetColor = fireColor; options.IcePlanetColor = iceColor;
+            }
             try { options.OutputDirectory = OutputDirectory(); }
-            catch (Exception error) { tab = 4; Focus("OutputDirectory"); throw new ArgumentException(Localization.Format("output-folder-invalid", error.Message)); }
+            catch (Exception error) { tab = 0; Focus("OutputDirectory"); throw new ArgumentException(Localization.Format("output-folder-invalid", error.Message)); }
             if (selection)
             {
                 var selected = SelectedTiles();
@@ -211,7 +220,7 @@ namespace OrbitRender.UI
                 options.Width, options.Height, options.VideoFps, draft.Values.Codec,
                 Localization.Get(draft.Values.BgaMode ? "queue-bga" : "queue-game"),
                 selection ? " · " + options.SelectionStartTile + "–" + options.SelectionEndTile : "");
-            RendererController.Queue.Add(editor.customLevel.levelData, label, options); tab = 3;
+            RendererController.Queue.Add(editor.customLevel.levelData, label, options); tab = 2;
         }
 
         private void SaveDefaults()
@@ -224,6 +233,9 @@ namespace OrbitRender.UI
             ValidatedOptions();
             var error = UserRenderPresets.Save(Main.Settings, presetName, draft.ToSettings());
             if (error != null) { tab = 0; Focus("PresetName"); throw new ArgumentException(Localization.Get(error)); }
+            // A preset snapshots every tab, including the render-only planet colors.
+            var saved = UserRenderPresets.Items(Main.Settings).FirstOrDefault(p => p != null && p.Name == presetName.Trim());
+            if (saved != null) { saved.OverridePlanetColors = overridePlanetColors; saved.FirePlanetColor = fireColor; saved.IcePlanetColor = iceColor; }
             Main.Settings.Save(Main.Entry); selectedPreset = "user:" + presetName.Trim(); presetName = "";
         }
 
@@ -274,7 +286,7 @@ namespace OrbitRender.UI
         public void Dispose()
         {
             AudioPreview.Stop();
-            try { PersistOutput(); } catch (Exception error) { Main.Entry.Logger.Error("[OneJS] Output folder settings: " + error); }
+            try { PersistOutput(); } catch (Exception error) { Main.Entry.Logger.Error("[UI Toolkit] Output folder settings: " + error); }
         }
     }
 }

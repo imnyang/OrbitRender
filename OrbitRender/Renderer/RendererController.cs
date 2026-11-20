@@ -45,9 +45,9 @@ namespace OrbitRender.Renderer
         // because it only describes simulation ownership.
         private static bool ModalInputBlocked => (Instance != null && Instance.Busy)
             || (!Main.IsBatchMode && (OrbitRender.UI.CompletionScreen.BlocksInput
-                || OrbitRender.UI.NoticeModal.IsOpen || OrbitRender.UI.PresetSaveModal.IsOpen));
-        internal static bool InputBlocked => ModalInputBlocked || (!Main.IsBatchMode && OrbitRender.UI.OneJsOverlay.BlocksInput);
-        internal static bool PointerInputBlocked => ModalInputBlocked || (!Main.IsBatchMode && OrbitRender.UI.OneJsOverlay.BlocksPointer);
+                || OrbitRender.UI.ModalDialog.IsAnyOpen));
+        internal static bool InputBlocked => ModalInputBlocked || (!Main.IsBatchMode && OrbitRender.UI.UiToolkitOverlay.BlocksInput);
+        internal static bool PointerInputBlocked => ModalInputBlocked || (!Main.IsBatchMode && OrbitRender.UI.UiToolkitOverlay.BlocksPointer);
         internal static bool ShowHitJudgments => Instance != null && (Instance.showHitJudgmentsForRun || Instance.showGameplayHudForRun);
         internal static bool BgaModeActive => Instance != null && Instance.bgaModeForRun
             && (Instance.State == RenderState.Preparing || Instance.State == RenderState.Rendering
@@ -138,6 +138,8 @@ namespace OrbitRender.Renderer
         private GameAudioCapture audio;
         private BgaRenderState bga;
         private PlanetRingRenderState planetRings;
+        private PlanetColorRenderState planetColors;
+        private string fireColorForRun, iceColorForRun;
         private DefaultTextRenderState defaultText;
         private bool bgaModeForRun;
         private bool showPlanetRingsForRun;
@@ -173,6 +175,7 @@ namespace OrbitRender.Renderer
         private long selectionEndFrameForRun;
         private long timelineFramesForRun;
         private RenderProfile profile;
+        internal RenderProfile CompletedProfile => profile;
         private long escapeHeldAt = -1;
         private bool forceCancelTriggered;
         private bool processPriorityChanged;
@@ -223,6 +226,7 @@ namespace OrbitRender.Renderer
         private void PrepareRenderRequest(RenderRequestOptions requestOptions)
         {
             replayHost = requestOptions?.HostedReplay;
+            fireColorForRun = requestOptions?.FirePlanetColor; iceColorForRun = requestOptions?.IcePlanetColor;
             replayRequest = replayHost?.Request;
             // The host validates the level hash; media can still vanish while the job waits.
             replayRequest?.ValidateMedia();
@@ -276,7 +280,7 @@ namespace OrbitRender.Renderer
             outputDirectoryForRun = chosenOutputDirectory ?? settings.ResolveOutputDirectory();
             noPreviewForRun = requestOptions?.NoPreview ?? activeRpcJob?.Options?.NoPreview ?? false;
             showPreviewForRun = requestOptions?.ShowRenderPreview ?? settings.ShowRenderPreview;
-            bufferPolicyForRun = requestOptions?.BufferPolicy ?? settings.BufferPolicy;
+            bufferPolicyForRun = requestOptions?.BufferPolicy ?? FrameBufferPolicy.Balanced;
             var rpcOptions = activeRpcJob != null ? activeRpcJob.Options : null;
             bgaModeForRun = requestOptions?.BgaMode ?? rpcOptions?.BgaMode ?? settings.BgaMode;
             showPlanetRingsForRun = requestOptions?.ShowPlanetRings ?? rpcOptions?.ShowPlanetRings
@@ -1504,6 +1508,7 @@ namespace OrbitRender.Renderer
                     bga?.Apply();
                     var next = System.Diagnostics.Stopwatch.GetTimestamp();
                     bgaTicks += next - start;
+                    planetColors?.Apply();
                     planetRings?.Apply();
                     start = System.Diagnostics.Stopwatch.GetTimestamp();
                     ringTicks += start - next;
@@ -1524,6 +1529,8 @@ namespace OrbitRender.Renderer
                     Main.Settings == null ? "F6" : Main.Settings.FormatExportHotkey());
             }
 
+            if (State == RenderState.Rendering && planetColors == null && fireColorForRun != null)
+                planetColors = new PlanetColorRenderState(fireColorForRun, iceColorForRun);
             var uiStart = System.Diagnostics.Stopwatch.GetTimestamp();
             if (!Main.IsBatchMode)
             {
@@ -1567,13 +1574,11 @@ namespace OrbitRender.Renderer
             escapeHeldAt = -1;
             forceCancelTriggered = false;
             if (!Main.IsBatchMode
-                && (OrbitRender.UI.CompletionScreen.BlocksInput || OrbitRender.UI.NoticeModal.IsOpen || OrbitRender.UI.PresetSaveModal.IsOpen)) return;
-            if (!Main.IsBatchMode && Main.IsEditorScene && Main.Settings != null && Main.Settings.IsExportHotkeyDown()
-                && Main.Enabled && ADOBase.editor != null
+                && (OrbitRender.UI.CompletionScreen.BlocksInput || OrbitRender.UI.ModalDialog.IsAnyOpen)) return;
+            if (!Main.IsBatchMode && Main.IsEditorOverlayScene && Main.Settings != null && Main.Settings.IsExportHotkeyDown()
+                && Main.Enabled
                 && !OrbitRender.UI.ExportVideoDialog.IsOpen)
             {
-                FfmpegInstaller.CheckForExport();
-                if (FfmpegInstaller.NeedsInstallation || FfmpegInstaller.IsInstallPromptVisible) return;
                 OrbitRender.UI.ExportVideoDialog.Open(ADOBase.editor);
             }
         }
@@ -1981,7 +1986,8 @@ namespace OrbitRender.Renderer
             report.AppendLine("Queue: " + (Queue.Active != null ? Queue.Active.Label : "none"));
             report.AppendLine("Encoder fallback: " + (string.IsNullOrEmpty(encoderFallbackReason) ? "none" : encoderFallbackReason));
             report.AppendLine("Recovery: " + (recoveryManifest ?? (preserveRecovery ? OutputPath + RenderRecovery.Suffix : "none")));
-            report.AppendLine("Error: " + (error != null ? error.ToString() : Message));
+            report.AppendLine("Message: " + Message);
+            report.AppendLine("Error: " + (error != null ? error.ToString() : "none"));
             for (var cause = error; cause != null; cause = cause.InnerException)
                 if (cause.Data.Contains("OrbitRender.TimingCompatibility"))
                     report.AppendLine("Timing compatibility details:\n" + cause.Data["OrbitRender.TimingCompatibility"]);
@@ -2119,6 +2125,7 @@ namespace OrbitRender.Renderer
             TryCleanup(() => capture?.Dispose()); capture = null;
             TryCleanup(() => encoder?.Dispose()); encoder = null;
             TryCleanup(() => audio?.Dispose()); audio = null;
+            TryCleanup(() => planetColors?.Dispose()); planetColors = null;
             TryCleanup(() => planetRings?.Dispose()); planetRings = null;
             TryCleanup(() => bga?.Dispose()); bga = null;
             TryCleanup(() => defaultText?.Dispose()); defaultText = null;

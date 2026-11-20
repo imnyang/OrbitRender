@@ -1,0 +1,769 @@
+[Licensing::Module] Trying to connect to existing licensing client channel...
+Built from '6000.3/staging' branch; Version is '6000.3.25f1 (e1dba0a9aba4) revision 14801824'; Using compiler version '194234433'; Build Type 'Release'
+[Licensing::IpcConnector] Successfully connected to: "LicenseClient-imnyang" at "2026-11-20T14:44:50.5061098Z"
+OS: 'Windows 11  (10.0.26300) ProfessionalWorkstation' Language: 'en' Physical Memory: 32462 MB
+BatchMode: 1, IsHumanControllingUs: 0, StartBugReporterOnCrash: 0, Is64bit: 1
+System  architecture: x64
+Process architecture: x64
+Date: 2026-11-20T14:44:50Z
+[Licensing::Client] Code 10 while verifying Licensing Client signature (process Id: 4500, path: "C:/Program Files/WindowsApps/UnityTechnologies.UnityHub_4.0.1.65535_x64__2vrhnee42bhxm/app/UnityLicensingClient_V1/Unity.Licensing.Client.exe")
+[Licensing::Module] LicensingClient has failed validation; ignoring
+[Licensing::Client] Handshaking with LicensingClient:
+  Version:                 1.19.0+4cc3dda
+  Session Id:              62691b533df348dc9036b1d24e12e60a
+  Correlation Id:          f06bf1fe569c3e57566f859615c5ca22
+  External correlation Id: 2966714376040070353
+  Machine Id:              1TrbY+yTb8oXV3lFeC/78GDhWa0=
+[Licensing::Module] Successfully connected to LicensingClient on channel: "LicenseClient-imnyang" (connect: 0.00s, validation: 0.00s, handshake: 0.12s)
+[Licensing::IpcConnector] Successfully connected to: "LicenseClient-imnyang-notifications" at "2026-11-20T14:44:50.6268936Z"
+[Licensing::Module] Error: Access token is unavailable; failed to update
+[Licensing::Client] Successfully resolved entitlement details
+[Licensing::Module] License group:
+  Id: 14569667049511-UnityPersXXXX
+  Product: Unity Personal
+  Type: Assigned
+  Expiration: Unlimited
+[Licensing::Client] Successfully updated license, isAsync: True, time: 0.00
+[Licensing::Client] Successfully resolved entitlement details
+[Licensing::Module] Licensing Background thread has ended after 0.13s
+
+COMMAND LINE ARGUMENTS:
+C:\Program Files\Unity\Hub\Editor\6000.3.25f1\Editor\Unity.exe
+-batchmode
+-nographics
+-quit
+-projectPath
+L:\workspaces\imnyang\OrbitRender\UiToolkitRuntime
+-executeMethod
+BuildUiAssets.Build
+-logFile
+L:\workspaces\imnyang\OrbitRender\UiToolkitRuntime\build-ui-assets.log
+Successfully changed project path to: L:\workspaces\imnyang\OrbitRender\UiToolkitRuntime
+L:/workspaces/imnyang/OrbitRender/UiToolkitRuntime
+[UnityMemory] Configuration Parameters - Can be set up in boot.config
+    "memorysetup-temp-allocator-size-nav-mesh-worker=65536"
+    "memorysetup-temp-allocator-size-audio-worker=65536"
+    "memorysetup-temp-allocator-size-gfx=262144"
+    "memorysetup-allocator-temp-initial-block-size-main=262144"
+    "memorysetup-allocator-temp-initial-block-size-worker=262144"
+    "memorysetup-temp-allocator-size-background-worker=32768"
+    "memorysetup-temp-allocator-size-job-worker=262144"
+    "memorysetup-temp-allocator-size-preload-manager=33554432"
+    "memorysetup-remapper-allocator-initial-capacity=32768"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-bucket-allocator-granularity=16"
+    "memorysetup-bucket-allocator-bucket-count=8"
+    "memorysetup-bucket-allocator-block-size=33554432"
+    "memorysetup-bucket-allocator-block-count=8"
+    "memorysetup-main-allocator-block-size=16777216"
+    "memorysetup-thread-allocator-block-size=16777216"
+    "memorysetup-gfx-main-allocator-block-size=16777216"
+    "memorysetup-gfx-thread-allocator-block-size=16777216"
+    "memorysetup-cache-allocator-block-size=4194304"
+    "memorysetup-typetree-allocator-block-size=2097152"
+    "memorysetup-profiler-bucket-allocator-granularity=16"
+    "memorysetup-profiler-bucket-allocator-bucket-count=8"
+    "memorysetup-profiler-bucket-allocator-block-size=33554432"
+    "memorysetup-profiler-bucket-allocator-block-count=8"
+    "memorysetup-profiler-allocator-block-size=16777216"
+    "memorysetup-profiler-editor-allocator-block-size=1048576"
+    "memorysetup-temp-allocator-size-main=16777216"
+    "memorysetup-job-temp-allocator-block-size=2097152"
+    "memorysetup-job-temp-allocator-block-size-background=1048576"
+    "memorysetup-job-temp-allocator-reduction-small-platforms=262144"
+    "memorysetup-temp-allocator-size-cloud-worker=32768"
+Player connection [35008]  Target information:
+
+Player connection [35008]  * "[IP] 10.20.30.103 [Port] 55505 [Flags] 2 [Guid] 2166637247 [EditorId] 2166637247 [Version] 1048832 [Id] WindowsEditor(7,DESKTOP-LIIBQK4) [Debug] 1 [PackageName] WindowsEditor [ProjectName] Editor" 
+
+Player connection [35008]  * "[IP] 192.168.231.1 [Port] 55505 [Flags] 2 [Guid] 2166637247 [EditorId] 2166637247 [Version] 1048832 [Id] WindowsEditor(7,DESKTOP-LIIBQK4) [Debug] 1 [PackageName] WindowsEditor [ProjectName] Editor" 
+
+Player connection [35008]  * "[IP] 192.168.187.1 [Port] 55505 [Flags] 2 [Guid] 2166637247 [EditorId] 2166637247 [Version] 1048832 [Id] WindowsEditor(7,DESKTOP-LIIBQK4) [Debug] 1 [PackageName] WindowsEditor [ProjectName] Editor" 
+
+Player connection [35008]  * "[IP] 172.28.144.1 [Port] 55505 [Flags] 2 [Guid] 2166637247 [EditorId] 2166637247 [Version] 1048832 [Id] WindowsEditor(7,DESKTOP-LIIBQK4) [Debug] 1 [PackageName] WindowsEditor [ProjectName] Editor" 
+
+Player connection [35008]  * "[IP] 10.20.1.6 [Port] 55505 [Flags] 2 [Guid] 2166637247 [EditorId] 2166637247 [Version] 1048832 [Id] WindowsEditor(7,DESKTOP-LIIBQK4) [Debug] 1 [PackageName] WindowsEditor [ProjectName] Editor" 
+
+Player connection [35008] Host joined multi-casting on [225.0.0.222:54997]...
+Player connection [35008] Host joined alternative multi-casting on [225.0.0.222:34997]...
+Input System module state changed to: Initialized.
+[Physics::Module] Initialized fallback backend.
+[Physics::Module] Id: 0xdecafbad
+[Package Manager] Connected to IPC stream "Upm-39688" after 0.2 seconds.
+[Licensing::Client] Successfully resolved entitlement details
+Library Redirect Path: Library/
+[Physics::Module] Selected backend.
+[Physics::Module] Name: PhysX
+[Physics::Module] Id: 0xf2b8ea05
+[Physics::Module] SDK Version: 4.1.2
+[Physics::Module] Integration Version: 1.0.0
+[Physics::Module] Threading Mode: Multi-Threaded
+Refreshing native plugins compatible for Editor in 0.00 ms, found 0 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Initialize engine version: 6000.3.25f1 (e1dba0a9aba4)
+[Subsystems] Discovering subsystems at path C:/Program Files/Unity/Hub/Editor/6000.3.25f1/Editor/Data/Resources/UnitySubsystems
+[Subsystems] Discovering subsystems at path L:/workspaces/imnyang/OrbitRender/UiToolkitRuntime/Assets
+Forcing GfxDevice: Null
+GfxDevice: creating device client; kGfxThreadingModeNonThreaded
+NullGfxDevice:
+    Version:  NULL 1.0 [1.0]
+    Renderer: Null Device
+    Vendor:   Unity Technologies
+Initialize mono
+Mono path[0] = 'C:/Program Files/Unity/Hub/Editor/6000.3.25f1/Editor/Data/Managed'
+Mono path[1] = 'C:/Program Files/Unity/Hub/Editor/6000.3.25f1/Editor/Data/MonoBleedingEdge/lib/mono/unityjit-win32'
+Mono config path = 'C:/Program Files/Unity/Hub/Editor/6000.3.25f1/Editor/Data/MonoBleedingEdge/etc'
+Using monoOptions --debugger-agent=transport=dt_socket,embedding=1,server=y,suspend=n,address=127.0.0.1:56688
+Using cacheserver namespaces - metadata:defaultmetadata, artifacts:defaultartifacts
+Using cacheserver namespaces - metadata:defaultmetadata, artifacts:defaultartifacts
+ImportWorker Server TCP listen port: 0
+AcceleratorClientConnectionCallback - disconnected - :0
+Begin MonoManager ReloadAssembly
+Registering precompiled unity dll's ...
+Register platform support module: C:/Program Files/Unity/Hub/Editor/6000.3.25f1/Editor/Data/PlaybackEngines/MacStandaloneSupport/UnityEditor.OSXStandalone.Extensions.dll
+Register platform support module: C:/Program Files/Unity/Hub/Editor/6000.3.25f1/Editor/Data/PlaybackEngines/WindowsStandaloneSupport/UnityEditor.WindowsStandalone.Extensions.dll
+Register platform support module: C:/Program Files/Unity/Hub/Editor/6000.3.25f1/Editor/Data/PlaybackEngines/LinuxStandaloneSupport/UnityEditor.LinuxStandalone.Extensions.dll
+Registered in 0.416447 seconds.
+- Loaded All Assemblies, in 10.860 seconds
+Native extension for LinuxStandalone target not found
+Native extension for WindowsStandalone target not found
+Native extension for OSXStandalone target not found
+Package Manager log level set to [2]
+[Licensing::Client] Successfully resolved entitlement details
+ScheduleIndexationOnStartup MainProcess:False IndexOnStartup:False
+Mono: successfully reloaded assembly
+- Finished resetting the current domain, in  0.813 seconds
+Domain Reload Profiling: 11672ms
+	BeginReloadAssembly (9004ms)
+		ExecutionOrderSort (0ms)
+		DisableScriptedObjects (0ms)
+		BackupInstance (0ms)
+		ReleaseScriptingObjects (0ms)
+		CreateAndSetChildDomain (20ms)
+	RebuildCommonClasses (515ms)
+	RebuildNativeTypeToScriptingClass (9ms)
+	initialDomainReloadingComplete (450ms)
+	LoadAllAssembliesAndSetupDomain (881ms)
+		LoadAssemblies (8988ms)
+		RebuildTransferFunctionScriptingTraits (0ms)
+		AnalyzeDomain (872ms)
+			TypeCache.Refresh (871ms)
+				TypeCache.ScanAssembly (558ms)
+			BuildScriptInfoCaches (0ms)
+			ResolveRequiredComponents (0ms)
+	FinalizeReload (813ms)
+		ReleaseScriptCaches (0ms)
+		RebuildScriptCaches (0ms)
+		SetupLoadedEditorAssemblies (785ms)
+			LogAssemblyErrors (0ms)
+			InitializePlatformSupportModulesInManaged (42ms)
+			SetLoadedEditorAssemblies (3ms)
+			BeforeProcessingInitializeOnLoad (57ms)
+			ProcessInitializeOnLoadAttributes (106ms)
+			ProcessInitializeOnLoadMethodAttributes (578ms)
+			AfterProcessingInitializeOnLoad (0ms)
+			EditorAssembliesLoaded (0ms)
+		ExecutionOrderSort2 (0ms)
+		AwakeInstancesAfterBackupRestoration (0ms)
+[Licensing::Client] Successfully resolved entitlement details
+Application.AssetDatabase Initial Refresh Start
+[Package Manager] Restoring resolved packages state from cache
+[Licensing::Client] Successfully resolved entitlement details
+[Package Manager] Registered 7 packages:
+  Built-in packages:
+    com.unity.modules.uielements@1.0.0 (location: L:\workspaces\imnyang\OrbitRender\UiToolkitRuntime\Library\PackageCache\com.unity.modules.uielements)
+    com.unity.modules.assetbundle@1.0.0 (location: L:\workspaces\imnyang\OrbitRender\UiToolkitRuntime\Library\PackageCache\com.unity.modules.assetbundle)
+    com.unity.modules.ui@1.0.0 (location: L:\workspaces\imnyang\OrbitRender\UiToolkitRuntime\Library\PackageCache\com.unity.modules.ui)
+    com.unity.modules.imgui@1.0.0 (location: L:\workspaces\imnyang\OrbitRender\UiToolkitRuntime\Library\PackageCache\com.unity.modules.imgui)
+    com.unity.modules.jsonserialize@1.0.0 (location: L:\workspaces\imnyang\OrbitRender\UiToolkitRuntime\Library\PackageCache\com.unity.modules.jsonserialize)
+    com.unity.modules.hierarchycore@1.0.0 (location: L:\workspaces\imnyang\OrbitRender\UiToolkitRuntime\Library\PackageCache\com.unity.modules.hierarchycore)
+    com.unity.modules.physics@1.0.0 (location: L:\workspaces\imnyang\OrbitRender\UiToolkitRuntime\Library\PackageCache\com.unity.modules.physics)
+[Subsystems] No new subsystems found in resolved package list.
+[Package Manager] Done registering packages in 0.01 seconds
+Starting: C:\Program Files\Unity\Hub\Editor\6000.3.25f1\Editor\Data\Tools\BuildPipeline\bee_backend.exe --ipc --defer-dag-verification --dagfile="Library/Bee/1900b0aE.dag" --continue-on-failure --profile="Library/Bee/backend1.traceevents" ScriptAssemblies
+WorkingDir: L:/workspaces/imnyang/OrbitRender/UiToolkitRuntime
+DisplayProgressbar: Compiling Scripts
+ExitCode: 0 Duration: 0s50ms
+*** Tundra build success (0.02 seconds), 0 items updated, 150 evaluated
+AssetDatabase: script compilation time: 0.599470s
+Begin MonoManager ReloadAssembly
+- Loaded All Assemblies, in  0.327 seconds
+Refreshing native plugins compatible for Editor in 0.00 ms, found 0 plugins.
+Native extension for LinuxStandalone target not found
+Native extension for WindowsStandalone target not found
+Native extension for OSXStandalone target not found
+ScheduleIndexationOnStartup MainProcess:True IndexOnStartup:True
+Mono: successfully reloaded assembly
+- Finished resetting the current domain, in  0.346 seconds
+Domain Reload Profiling: 672ms
+	BeginReloadAssembly (266ms)
+		ExecutionOrderSort (0ms)
+		DisableScriptedObjects (26ms)
+		BackupInstance (0ms)
+		ReleaseScriptingObjects (0ms)
+		CreateAndSetChildDomain (144ms)
+	RebuildCommonClasses (25ms)
+	RebuildNativeTypeToScriptingClass (9ms)
+	initialDomainReloadingComplete (16ms)
+	LoadAllAssembliesAndSetupDomain (10ms)
+		LoadAssemblies (77ms)
+		RebuildTransferFunctionScriptingTraits (0ms)
+		AnalyzeDomain (7ms)
+			TypeCache.Refresh (5ms)
+				TypeCache.ScanAssembly (1ms)
+			BuildScriptInfoCaches (0ms)
+			ResolveRequiredComponents (0ms)
+	FinalizeReload (347ms)
+		ReleaseScriptCaches (0ms)
+		RebuildScriptCaches (0ms)
+		SetupLoadedEditorAssemblies (219ms)
+			LogAssemblyErrors (0ms)
+			InitializePlatformSupportModulesInManaged (21ms)
+			SetLoadedEditorAssemblies (2ms)
+			BeforeProcessingInitializeOnLoad (76ms)
+			ProcessInitializeOnLoadAttributes (90ms)
+			ProcessInitializeOnLoadMethodAttributes (25ms)
+			AfterProcessingInitializeOnLoad (4ms)
+			EditorAssembliesLoaded (0ms)
+		ExecutionOrderSort2 (0ms)
+		AwakeInstancesAfterBackupRestoration (17ms)
+Start importing Assets/Overlay.uss using Guid(8813ee3d965525d40878b22b6c3bcb76) (ScriptedImporter) -> (artifact id: '9582ed8504aa9e6a218f1f1373ffd636') in 0.0712586 seconds
+Refreshing native plugins compatible for Editor in 0.00 ms, found 0 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=864f9b75385a57b4988a0fdb1c58d9be): Total: 1.755 seconds - Initiated by InitialRefreshV2(ForceSynchronousImport)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=2 ms, native=774 ms
+		Asset DB Callback time: managed=37 ms, native=8 ms
+		Scripting: domain reloads=1, domain reload time=327 ms, compile time=601 ms, other=3 ms
+		Project Asset Count: scripts=36, non-scripts=13
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 0
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 8.131ms
+	ApplyChangesToAssetFolders: 0.188ms
+	Scan: 10.924ms
+	OnSourceAssetsModified: 0.675ms
+	CategorizeAssetsWithTransientArtifact: 0.039ms
+	ProcessAssetsWithTransientArtifactChanges: 0.098ms
+	CategorizeAssets: 0.401ms
+	ImportOutOfDateAssets: 727.372ms (-254.026ms without children)
+		ImportManagerImport: 380.011ms (308.563ms without children)
+			ImportInProcess: 71.434ms
+			UpdateCategorizedAssets: 0.014ms
+		CompileScripts: 601.141ms
+		ReloadNativeAssets: 0.001ms
+		UnloadImportedAssets: 0.114ms
+		ReloadImportedAssets: 0.000ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 0.007ms
+		InitializingProgressBar: 0.005ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.000ms
+		OnDemandSchedulerStart: 0.119ms
+	PostProcessAllAssets: 37.800ms
+	Hotreload: 0.371ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.002ms
+	UnloadStreamsBegin: 0.865ms
+	PersistCurrentRevisions: 0.015ms
+	UnloadStreamsEnd: 0.000ms
+	GenerateScriptTypeHashes: 0.174ms
+	Untracked: 968.582ms
+
+Application.AssetDatabase Initial Refresh End
+Scanning for USB devices : 4.577ms
+Initializing Unity extensions:
+[MODES] ModeService[none].Initialize
+[MODES] ModeService[none].LoadModes
+[MODES] Loading mode Default (0) for mode-current-id-UiToolkitRuntime
+Unloading 3 Unused Serialized files (Serialized files now loaded: 0)
+Unloading 15 unused Assets / (0.9 MB). Loaded Objects now: 638.
+Memory consumption went from 89.8 MB to 88.9 MB.
+Total: 5.071600 ms (FindLiveObjects: 0.037800 ms CreateObjectMapping: 0.003500 ms MarkObjects: 4.878800 ms  DeleteObjects: 0.150200 ms)
+
+Refreshing native plugins compatible for Editor in 0.00 ms, found 0 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=5b648a4f9a4087646a7da0a7b38477f6): Total: 0.023 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+Refreshing native plugins compatible for Editor in 0.00 ms, found 0 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=0c650df7b52a0534eb6e07e7ff9bdb5d): Total: 0.007 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+Launched and connected shader compiler UnityShaderCompiler.exe after 0.03 seconds
+Starting: C:\Program Files\Unity\Hub\Editor\6000.3.25f1\Editor\Data\Tools\BuildPipeline\bee_backend.exe --ipc --defer-dag-verification --dagfile="Library/Bee/1900b0aESkipCompile.dag" --continue-on-failure --profile="Library/Bee/backend1.traceevents" ScriptAssembliesAndTypeDB
+WorkingDir: L:/workspaces/imnyang/OrbitRender/UiToolkitRuntime
+ExitCode: 0 Duration: 0s62ms
+*** Tundra build success (0.04 seconds), 0 items updated, 2 evaluated
+Asset Pipeline Refresh (id=3bd0c4c9bf84bf34b9a3e7088411c731): Total: 0.004 seconds - Initiated by RefreshV2(NoUpdateAssetOptions)
+[ScriptCompilation] Requested script compilation because: Recompiling scripts for player build.
+BuildPlayer: start building target 19
+Starting: C:\Program Files\Unity\Hub\Editor\6000.3.25f1\Editor\Data\Tools\BuildPipeline\bee_backend.exe --ipc --defer-dag-verification --dagfile="Library/Bee/1900b0aP.dag" --continue-on-failure --profile="Library/Bee/backend1.traceevents" ScriptAssembliesAndTypeDB
+WorkingDir: L:/workspaces/imnyang/OrbitRender/UiToolkitRuntime
+ExitCode: 0 Duration: 0s26ms
+*** Tundra build success (0.01 seconds), 0 items updated, 2 evaluated
+Compiling shader "Hidden/UIR/ColorEffect"
+  Pass "" (vp)
+    Target graphics API: d3d11
+    Full variant space:         2
+    After settings filtering:   2
+    After built-in stripping:   2
+    After scriptable stripping: 2
+    Processed in 0.01 seconds
+  Pass "" (fp)
+    Target graphics API: d3d11
+    Full variant space:         2
+    After settings filtering:   2
+    After built-in stripping:   2
+    After scriptable stripping: 2
+    Processed in 0.00 seconds
+Total cache size 268037192
+Total cache size after purge 268037192, took 00:00:00.1988183
+Total cache size 268037192
+  Pass  (vp, d3d11) finished in 0.28 seconds. Local cache hits 2 (0.57s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants.
+    Prepared data for serialisation in 0.00s
+  Pass  (fp, d3d11) finished in 0.28 seconds. Local cache hits 2 (0.57s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants.
+    Prepared data for serialisation in 0.00s
+Serialized binary data for shader Hidden/UIR/ColorEffect in 0.00s
+    d3d11 (total internal programs: 4, unique: 4)
+Compiling shader "Hidden/TextCore/Sprite"
+  Pass "" (vp)
+    Target graphics API: d3d11
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.00 seconds
+  Pass "" (fp)
+    Target graphics API: d3d11
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.00 seconds
+  Pass  (vp, d3d11) finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants.
+    Prepared data for serialisation in 0.00s
+  Pass  (fp, d3d11) finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants.
+    Prepared data for serialisation in 0.00s
+Serialized binary data for shader Hidden/TextCore/Sprite in 0.00s
+    d3d11 (total internal programs: 2, unique: 2)
+Compiling shader "Hidden/UIR/GaussianBlur"
+  Pass "" (vp)
+    Target graphics API: d3d11
+    Full variant space:         2
+    After settings filtering:   2
+    After built-in stripping:   2
+    After scriptable stripping: 2
+    Processed in 0.00 seconds
+  Pass "" (fp)
+    Target graphics API: d3d11
+    Full variant space:         2
+    After settings filtering:   2
+    After built-in stripping:   2
+    After scriptable stripping: 2
+    Processed in 0.00 seconds
+  Pass "" (vp)
+    Target graphics API: d3d11
+    Full variant space:         2
+    After settings filtering:   2
+    After built-in stripping:   2
+    After scriptable stripping: 2
+    Processed in 0.00 seconds
+  Pass "" (fp)
+    Target graphics API: d3d11
+    Full variant space:         2
+    After settings filtering:   2
+    After built-in stripping:   2
+    After scriptable stripping: 2
+    Processed in 0.00 seconds
+  Pass  (vp, d3d11) finished in 0.00 seconds. Local cache hits 2 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants.
+    Prepared data for serialisation in 0.00s
+  Pass  (fp, d3d11) finished in 0.00 seconds. Local cache hits 2 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants.
+    Prepared data for serialisation in 0.00s
+  Pass  (vp, d3d11) finished in 0.00 seconds. Local cache hits 2 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants.
+    Prepared data for serialisation in 0.00s
+  Pass  (fp, d3d11) finished in 0.00 seconds. Local cache hits 2 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants.
+    Prepared data for serialisation in 0.00s
+Serialized binary data for shader Hidden/UIR/GaussianBlur in 0.00s
+    d3d11 (total internal programs: 8, unique: 6)
+
+***Player size statistics***
+Total compressed size 275.6 KB. Total uncompressed size 0.8 MB.
+SpriteAtlasDatabase::Cleanup
+Unloading 5 Unused Serialized files (Serialized files now loaded: 0)
+Unloading 64 unused Assets / (1.6 MB). Loaded Objects now: 654.
+Memory consumption went from 91.4 MB to 89.8 MB.
+Total: 3.961200 ms (FindLiveObjects: 0.032300 ms CreateObjectMapping: 0.005500 ms MarkObjects: 3.398300 ms  DeleteObjects: 0.524300 ms)
+
+
+***Player size statistics***
+Total compressed size 1.5 KB. Total uncompressed size 4.1 KB.
+Unloading 0 Unused Serialized files (Serialized files now loaded: 0)
+Unloading 0 unused Assets / (0 B). Loaded Objects now: 656.
+Memory consumption went from 89.0 MB to 89.0 MB.
+Total: 4.386200 ms (FindLiveObjects: 0.037900 ms CreateObjectMapping: 0.003500 ms MarkObjects: 4.337600 ms  DeleteObjects: 0.005900 ms)
+
+
+-------------------------------------------------------------------------------
+Bundle Name: ui.bundle
+Compressed Size:275.6 kb
+Uncompressed usage by category (Percentages based on user generated assets only):
+Textures               172.1 kb	 20.4% 
+Meshes                 0.0 kb	 0.0% 
+Animations             0.0 kb	 0.0% 
+Sounds                 0.0 kb	 0.0% 
+Shaders                15.8 kb	 1.9% 
+Other Assets           556.5 kb	 66.1% 
+Levels                 0.0 kb	 0.0% 
+File headers           97.8 kb	 11.6% 
+Total User Assets      842.2 kb	 100.0% 
+Complete build size    842.2 kb
+Used Assets and files from the Resources folder, sorted by uncompressed size:
+ 661.3 kb	 78.5% Assets/Default.tss
+ 39.1 kb	 4.6% Assets/Overlay.uss
+ 21.6 kb	 2.6% Assets/Logo.png
+ 15.8 kb	 1.9% Resources/unity_builtin_extra
+ 5.6 kb	 0.7% Assets/Folder.png
+ 0.8 kb	 0.1% AssetBundle Object
+ 0.3 kb	 0.0% Assets/OrbitPanel.asset
+-------------------------------------------------------------------------------
+-------------------------------------------------------------------------------
+Bundle Name: windows-x64
+Compressed Size:1.5 kb
+Uncompressed usage by category (Percentages based on user generated assets only):
+Textures               0.0 kb	 0.0% 
+Meshes                 0.0 kb	 0.0% 
+Animations             0.0 kb	 0.0% 
+Sounds                 0.0 kb	 0.0% 
+Shaders                0.0 kb	 0.0% 
+Other Assets           0.2 kb	 4.4% 
+Levels                 0.0 kb	 0.0% 
+File headers           3.9 kb	 95.6% 
+Total User Assets      4.1 kb	 100.0% 
+Complete build size    4.1 kb
+Used Assets and files from the Resources folder, sorted by uncompressed size:
+ 0.1 kb	 2.5% AssetBundle Object
+ 0.1 kb	 1.9% Built-in AssetBundleManifest: AssetBundleManifest
+-------------------------------------------------------------------------------
+Asset Pipeline Refresh (id=c3303baff453bb04c9133ebd807406eb): Total: 0.005 seconds - Initiated by RefreshV2(NoUpdateAssetOptions)
+Asset Pipeline Refresh (id=2b50b6163fffbb94aa9d7142c8390216): Total: 0.002 seconds - Initiated by RefreshV2(NoUpdateAssetOptions)
+Starting: C:\Program Files\Unity\Hub\Editor\6000.3.25f1\Editor\Data\Tools\BuildPipeline\bee_backend.exe --ipc --defer-dag-verification --dagfile="Library/Bee/2400b0aESkipCompile.dag" --continue-on-failure --profile="Library/Bee/backend1.traceevents" ScriptAssembliesAndTypeDB
+WorkingDir: L:/workspaces/imnyang/OrbitRender/UiToolkitRuntime
+ExitCode: 0 Duration: 0s27ms
+*** Tundra build success (0.01 seconds), 0 items updated, 2 evaluated
+Asset Pipeline Refresh (id=99b4bca6b52b7b44f9d9e43f2958fc69): Total: 0.001 seconds - Initiated by RefreshV2(NoUpdateAssetOptions)
+[ScriptCompilation] Requested script compilation because: Recompiling scripts for player build.
+BuildPlayer: start building target 24
+Starting: C:\Program Files\Unity\Hub\Editor\6000.3.25f1\Editor\Data\Tools\BuildPipeline\bee_backend.exe --ipc --defer-dag-verification --dagfile="Library/Bee/2400b0aP.dag" --continue-on-failure --profile="Library/Bee/backend1.traceevents" ScriptAssembliesAndTypeDB
+WorkingDir: L:/workspaces/imnyang/OrbitRender/UiToolkitRuntime
+ExitCode: 0 Duration: 0s25ms
+*** Tundra build success (0.01 seconds), 0 items updated, 2 evaluated
+Compiling shader "Hidden/UIR/ColorEffect"
+  Pass "" (vp)
+    Target graphics API: glcore
+    Full variant space:         2
+    After settings filtering:   2
+    After built-in stripping:   2
+    After scriptable stripping: 2
+    Processed in 0.00 seconds
+    Target graphics API: vulkan
+    Full variant space:         2
+    After settings filtering:   2
+    After built-in stripping:   2
+    After scriptable stripping: 2
+    Processed in 0.00 seconds
+  Pass  (vp, glcore) finished in 0.00 seconds. Local cache hits 2 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants.
+  Pass  (vp, vulkan) finished in 0.00 seconds. Local cache hits 2 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants.
+    Prepared data for serialisation in 0.00s
+Serialized binary data for shader Hidden/UIR/ColorEffect in 0.00s
+    glcore (total internal programs: 2, unique: 2)
+    vulkan (total internal programs: 2, unique: 2)
+Compiling shader "Hidden/TextCore/Sprite"
+  Pass "" (vp)
+    Target graphics API: glcore
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.00 seconds
+    Target graphics API: vulkan
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.00 seconds
+  Pass  (vp, glcore) finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants.
+  Pass  (vp, vulkan) finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants.
+    Prepared data for serialisation in 0.00s
+Serialized binary data for shader Hidden/TextCore/Sprite in 0.00s
+    glcore (total internal programs: 1, unique: 1)
+    vulkan (total internal programs: 1, unique: 1)
+Compiling shader "Hidden/UIR/GaussianBlur"
+  Pass "" (vp)
+    Target graphics API: glcore
+    Full variant space:         2
+    After settings filtering:   2
+    After built-in stripping:   2
+    After scriptable stripping: 2
+    Processed in 0.00 seconds
+    Target graphics API: vulkan
+    Full variant space:         2
+    After settings filtering:   2
+    After built-in stripping:   2
+    After scriptable stripping: 2
+    Processed in 0.00 seconds
+  Pass "" (vp)
+    Target graphics API: glcore
+    Full variant space:         2
+    After settings filtering:   2
+    After built-in stripping:   2
+    After scriptable stripping: 2
+    Processed in 0.00 seconds
+    Target graphics API: vulkan
+    Full variant space:         2
+    After settings filtering:   2
+    After built-in stripping:   2
+    After scriptable stripping: 2
+    Processed in 0.00 seconds
+  Pass  (vp, glcore) finished in 0.00 seconds. Local cache hits 2 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants.
+  Pass  (vp, vulkan) finished in 0.00 seconds. Local cache hits 2 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants.
+    Prepared data for serialisation in 0.00s
+  Pass  (vp, glcore) finished in 0.00 seconds. Local cache hits 2 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants.
+  Pass  (vp, vulkan) finished in 0.00 seconds. Local cache hits 2 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants.
+    Prepared data for serialisation in 0.00s
+Serialized binary data for shader Hidden/UIR/GaussianBlur in 0.00s
+    glcore (total internal programs: 4, unique: 4)
+    vulkan (total internal programs: 4, unique: 4)
+Total cache size 268037192
+Total cache size after purge 268037192, took 00:00:00.1919847
+
+***Player size statistics***
+Total compressed size 280.6 KB. Total uncompressed size 0.8 MB.
+SpriteAtlasDatabase::Cleanup
+Unloading 6 Unused Serialized files (Serialized files now loaded: 0)
+Unloading 70 unused Assets / (1.6 MB). Loaded Objects now: 674.
+Memory consumption went from 91.7 MB to 90.1 MB.
+Total: 4.405000 ms (FindLiveObjects: 0.041000 ms CreateObjectMapping: 0.006000 ms MarkObjects: 3.833400 ms  DeleteObjects: 0.523500 ms)
+
+
+***Player size statistics***
+Total compressed size 1.5 KB. Total uncompressed size 4.1 KB.
+Asset Pipeline Refresh (id=50d365eda97f1b54d80d262ea5c5f81f): Total: 0.006 seconds - Initiated by RefreshV2(NoUpdateAssetOptions)
+Asset Pipeline Refresh (id=c28a8989fc7dbf440b0aa5ec229f0ac7): Total: 0.002 seconds - Initiated by RefreshV2(NoUpdateAssetOptions)
+Unloading 0 Unused Serialized files (Serialized files now loaded: 0)
+Unloading 1 unused Assets / (0.8 KB). Loaded Objects now: 696.
+Memory consumption went from 89.0 MB to 89.0 MB.
+Total: 4.201400 ms (FindLiveObjects: 0.025500 ms CreateObjectMapping: 0.004300 ms MarkObjects: 4.149400 ms  DeleteObjects: 0.020700 ms)
+
+
+-------------------------------------------------------------------------------
+Bundle Name: ui.bundle
+Compressed Size:280.6 kb
+Uncompressed usage by category (Percentages based on user generated assets only):
+Textures               172.1 kb	 20.3% 
+Meshes                 0.0 kb	 0.0% 
+Animations             0.0 kb	 0.0% 
+Sounds                 0.0 kb	 0.0% 
+Shaders                20.9 kb	 2.5% 
+Other Assets           556.5 kb	 65.7% 
+Levels                 0.0 kb	 0.0% 
+File headers           97.8 kb	 11.5% 
+Total User Assets      847.3 kb	 100.0% 
+Complete build size    847.3 kb
+Used Assets and files from the Resources folder, sorted by uncompressed size:
+ 661.3 kb	 78.0% Assets/Default.tss
+ 39.1 kb	 4.6% Assets/Overlay.uss
+ 21.6 kb	 2.5% Assets/Logo.png
+ 20.9 kb	 2.5% Resources/unity_builtin_extra
+ 5.6 kb	 0.7% Assets/Folder.png
+ 0.8 kb	 0.1% AssetBundle Object
+ 0.3 kb	 0.0% Assets/OrbitPanel.asset
+-------------------------------------------------------------------------------
+-------------------------------------------------------------------------------
+Bundle Name: linux-x64
+Compressed Size:1.5 kb
+Uncompressed usage by category (Percentages based on user generated assets only):
+Textures               0.0 kb	 0.0% 
+Meshes                 0.0 kb	 0.0% 
+Animations             0.0 kb	 0.0% 
+Sounds                 0.0 kb	 0.0% 
+Shaders                0.0 kb	 0.0% 
+Other Assets           0.2 kb	 4.4% 
+Levels                 0.0 kb	 0.0% 
+File headers           3.9 kb	 95.6% 
+Total User Assets      4.1 kb	 100.0% 
+Complete build size    4.1 kb
+Used Assets and files from the Resources folder, sorted by uncompressed size:
+ 0.1 kb	 2.5% AssetBundle Object
+ 0.1 kb	 1.9% Built-in AssetBundleManifest: AssetBundleManifest
+-------------------------------------------------------------------------------
+Total cache size 268037192
+Asset Pipeline Refresh (id=f6cfdad34423b9b4ca2123fb08fa1134): Total: 0.005 seconds - Initiated by RefreshV2(NoUpdateAssetOptions)
+Asset Pipeline Refresh (id=95c5b13471882e741a865b5d112c0595): Total: 0.003 seconds - Initiated by RefreshV2(NoUpdateAssetOptions)
+Starting: C:\Program Files\Unity\Hub\Editor\6000.3.25f1\Editor\Data\Tools\BuildPipeline\bee_backend.exe --ipc --defer-dag-verification --dagfile="Library/Bee/200b0aESkipCompile.dag" --continue-on-failure --profile="Library/Bee/backend1.traceevents" ScriptAssembliesAndTypeDB
+WorkingDir: L:/workspaces/imnyang/OrbitRender/UiToolkitRuntime
+ExitCode: 0 Duration: 0s27ms
+*** Tundra build success (0.01 seconds), 0 items updated, 2 evaluated
+Asset Pipeline Refresh (id=68f7f3dace8a3374e833c1374e175876): Total: 0.001 seconds - Initiated by RefreshV2(NoUpdateAssetOptions)
+[ScriptCompilation] Requested script compilation because: Recompiling scripts for player build.
+BuildPlayer: start building target 2
+Starting: C:\Program Files\Unity\Hub\Editor\6000.3.25f1\Editor\Data\Tools\BuildPipeline\bee_backend.exe --ipc --defer-dag-verification --dagfile="Library/Bee/200b0aP.dag" --continue-on-failure --profile="Library/Bee/backend1.traceevents" ScriptAssembliesAndTypeDB
+WorkingDir: L:/workspaces/imnyang/OrbitRender/UiToolkitRuntime
+ExitCode: 0 Duration: 0s25ms
+*** Tundra build success (0.01 seconds), 0 items updated, 2 evaluated
+Compiling shader "Hidden/UIR/ColorEffect"
+  Pass "" (vp)
+    Target graphics API: metal
+    Full variant space:         2
+    After settings filtering:   2
+    After built-in stripping:   2
+    After scriptable stripping: 2
+    Processed in 0.00 seconds
+  Pass "" (fp)
+    Target graphics API: metal
+    Full variant space:         2
+    After settings filtering:   2
+    After built-in stripping:   2
+    After scriptable stripping: 2
+    Processed in 0.00 seconds
+  Pass  (vp, metal) finished in 0.00 seconds. Local cache hits 2 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants.
+    Prepared data for serialisation in 0.00s
+  Pass  (fp, metal) finished in 0.00 seconds. Local cache hits 2 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants.
+    Prepared data for serialisation in 0.00s
+Serialized binary data for shader Hidden/UIR/ColorEffect in 0.00s
+    metal (total internal programs: 4, unique: 4)
+Compiling shader "Hidden/TextCore/Sprite"
+  Pass "" (vp)
+    Target graphics API: metal
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.00 seconds
+  Pass "" (fp)
+    Target graphics API: metal
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.00 seconds
+  Pass  (vp, metal) finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants.
+    Prepared data for serialisation in 0.00s
+  Pass  (fp, metal) finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants.
+    Prepared data for serialisation in 0.00s
+Serialized binary data for shader Hidden/TextCore/Sprite in 0.00s
+    metal (total internal programs: 2, unique: 2)
+Compiling shader "Hidden/UIR/GaussianBlur"
+  Pass "" (vp)
+    Target graphics API: metal
+    Full variant space:         2
+    After settings filtering:   2
+    After built-in stripping:   2
+    After scriptable stripping: 2
+    Processed in 0.00 seconds
+  Pass "" (fp)
+    Target graphics API: metal
+    Full variant space:         2
+    After settings filtering:   2
+    After built-in stripping:   2
+    After scriptable stripping: 2
+    Processed in 0.00 seconds
+  Pass "" (vp)
+    Target graphics API: metal
+    Full variant space:         2
+    After settings filtering:   2
+    After built-in stripping:   2
+    After scriptable stripping: 2
+    Processed in 0.00 seconds
+  Pass "" (fp)
+    Target graphics API: metal
+    Full variant space:         2
+    After settings filtering:   2
+    After built-in stripping:   2
+    After scriptable stripping: 2
+    Processed in 0.00 seconds
+  Pass  (vp, metal) finished in 0.00 seconds. Local cache hits 2 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants.
+    Prepared data for serialisation in 0.00s
+  Pass  (fp, metal) finished in 0.00 seconds. Local cache hits 2 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants.
+    Prepared data for serialisation in 0.00s
+  Pass  (vp, metal) finished in 0.00 seconds. Local cache hits 2 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants.
+    Prepared data for serialisation in 0.00s
+  Pass  (fp, metal) finished in 0.00 seconds. Local cache hits 2 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants.
+    Prepared data for serialisation in 0.00s
+Serialized binary data for shader Hidden/UIR/GaussianBlur in 0.00s
+    metal (total internal programs: 8, unique: 6)
+Total cache size 268037192
+Total cache size after purge 268037192, took 00:00:00.1932421
+
+***Player size statistics***
+Total compressed size 276.6 KB. Total uncompressed size 0.8 MB.
+SpriteAtlasDatabase::Cleanup
+Unloading 6 Unused Serialized files (Serialized files now loaded: 0)
+Unloading 70 unused Assets / (1.6 MB). Loaded Objects now: 716.
+Memory consumption went from 91.9 MB to 90.3 MB.
+Total: 5.366000 ms (FindLiveObjects: 0.031300 ms CreateObjectMapping: 0.006000 ms MarkObjects: 4.679700 ms  DeleteObjects: 0.647600 ms)
+
+
+***Player size statistics***
+Total compressed size 1.5 KB. Total uncompressed size 4.1 KB.
+Asset Pipeline Refresh (id=250dc5a4b5642a9478b452a3703b38c0): Total: 0.006 seconds - Initiated by RefreshV2(NoUpdateAssetOptions)
+Asset Pipeline Refresh (id=d627fb150b0679246b282691b7a1ebf1): Total: 0.002 seconds - Initiated by RefreshV2(NoUpdateAssetOptions)
+Unloading 0 Unused Serialized files (Serialized files now loaded: 0)
+Unloading 1 unused Assets / (0.8 KB). Loaded Objects now: 738.
+Memory consumption went from 89.2 MB to 89.2 MB.
+Total: 4.605600 ms (FindLiveObjects: 0.034900 ms CreateObjectMapping: 0.005000 ms MarkObjects: 4.547100 ms  DeleteObjects: 0.017500 ms)
+
+
+-------------------------------------------------------------------------------
+Bundle Name: ui.bundle
+Compressed Size:276.6 kb
+Uncompressed usage by category (Percentages based on user generated assets only):
+Textures               172.1 kb	 20.4% 
+Meshes                 0.0 kb	 0.0% 
+Animations             0.0 kb	 0.0% 
+Sounds                 0.0 kb	 0.0% 
+Shaders                18.0 kb	 2.1% 
+Other Assets           556.5 kb	 65.9% 
+Levels                 0.0 kb	 0.0% 
+File headers           97.8 kb	 11.6% 
+Total User Assets      844.4 kb	 100.0% 
+Complete build size    844.4 kb
+Used Assets and files from the Resources folder, sorted by uncompressed size:
+ 661.3 kb	 78.3% Assets/Default.tss
+ 39.1 kb	 4.6% Assets/Overlay.uss
+ 21.6 kb	 2.6% Assets/Logo.png
+ 18.0 kb	 2.1% Resources/unity_builtin_extra
+ 5.6 kb	 0.7% Assets/Folder.png
+ 0.8 kb	 0.1% AssetBundle Object
+ 0.3 kb	 0.0% Assets/OrbitPanel.asset
+-------------------------------------------------------------------------------
+-------------------------------------------------------------------------------
+Bundle Name: macos
+Compressed Size:1.5 kb
+Uncompressed usage by category (Percentages based on user generated assets only):
+Textures               0.0 kb	 0.0% 
+Meshes                 0.0 kb	 0.0% 
+Animations             0.0 kb	 0.0% 
+Sounds                 0.0 kb	 0.0% 
+Shaders                0.0 kb	 0.0% 
+Other Assets           0.2 kb	 4.4% 
+Levels                 0.0 kb	 0.0% 
+File headers           3.9 kb	 95.6% 
+Total User Assets      4.1 kb	 100.0% 
+Complete build size    4.1 kb
+Used Assets and files from the Resources folder, sorted by uncompressed size:
+ 0.1 kb	 2.5% AssetBundle Object
+ 0.1 kb	 1.9% Built-in AssetBundleManifest: AssetBundleManifest
+-------------------------------------------------------------------------------
+Batchmode quit successfully invoked - shutting down!
+Total cache size 268037192
+[Physics::Module] Cleanup current backend.
+[Physics::Module] Id: 0xf2b8ea05
+Input System module state changed to: ShutdownInProgress.
+Input System polling thread exited.
+Input System module state changed to: Shutdown.
+[Licensing::IpcConnector] LicenseClient-imnyang-notifications channel disconnected successfully.
+[Licensing::IpcConnector] LicenseClient-imnyang channel disconnected successfully.
+AcceleratorClientConnectionCallback - disconnected - :0
+Cleanup mono
+Exiting batchmode successfully now!
+Exiting without the bug reporter. Application will terminate with return code 0

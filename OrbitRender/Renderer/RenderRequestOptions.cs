@@ -8,6 +8,7 @@ namespace OrbitRender.Renderer
         // The TUFReplay host adapter for a hosted replay job; null for a normal render.
         internal HostedReplayDriver HostedReplay;
         public string OutputDirectory;
+        public string FirePlanetColor, IcePlanetColor;
         public RendererPreset? Preset;
         public int? Width;
         public int? Height;

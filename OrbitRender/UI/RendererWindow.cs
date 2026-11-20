@@ -1,28 +1,25 @@
 using System;
 using System.IO;
 using UnityEngine;
-using UnityEngine.UI;
+using UnityEngine.UIElements;
 using OrbitRender.Renderer;
 
 namespace OrbitRender.UI
 {
-    // Runtime uGUI presentation for rendering, installer and confirmation UI.
+    // Render progress, encoder confirmation, installer prompt and the completion
+    // screen. A surface is built once per mode/state and then only its text and
+    // visibility are updated each frame.
     internal static class RendererWindow
     {
-        private static GameObject canvasObject;
-        private static GameObject backdropObject, panelObject;
-        private static GameObject metrics;
-        private static RawImage preview;
-        private static Button pauseQueue;
-        private static Text state, title, detail, percent, frames, speed, eta, hint, path, elapsedLabel;
-        private static Image progress;
-        private static GameObject installerActions;
-        private static Button installerConfirm, installerDecline;
+        private const int Order = 32764;
+        private static UiRoot ui;
+        private static VisualElement backdrop, card, metrics, progressTrack, progressFill, installerActions;
+        private static Image preview;
+        private static Button pauseQueue, cancelButton, copyButton, installerConfirm, installerDecline;
+        private static Label state, title, detail, percent, frames, speed, eta, hint, path, elapsedLabel, downloadSize;
         private static int mode;
         private static RenderState builtRenderState;
         private static bool builtShowProgress;
-        private static int builtScreenWidth;
-        private static int builtScreenHeight;
 
         internal static void Sync(RendererController renderer)
         {
@@ -36,9 +33,9 @@ namespace OrbitRender.UI
                 : renderer.State == RenderState.Completed && renderer.CompletionVisible ? 4
                 : renderer.Busy ? 3 : 0;
             if (nextMode == 0) { Hide(); return; }
-            if (canvasObject == null || mode != nextMode || builtScreenWidth != Screen.width || builtScreenHeight != Screen.height
-                || (nextMode == 3 && (builtRenderState != renderer.State
-                    || builtShowProgress != HasProgress(renderer)))) Build(nextMode, renderer);
+            if (ui == null || mode != nextMode
+                || (nextMode == 3 && (builtRenderState != renderer.State || builtShowProgress != HasProgress(renderer))))
+                Build(nextMode, renderer);
             if (nextMode == 1) UpdateFfmpeg();
             else if (nextMode == 3) UpdateRender(renderer);
             else if (nextMode == 4) CompletionScreen.Sync(renderer);
@@ -47,21 +44,14 @@ namespace OrbitRender.UI
         internal static void Dispose()
         {
             CompletionScreen.Dispose();
-            if (canvasObject != null) UnityEngine.Object.Destroy(canvasObject);
-            canvasObject = null; backdropObject = null; panelObject = null; metrics = null; preview = null;
-            state = title = detail = percent = frames = speed = eta = hint = path = elapsedLabel = null;
-            progress = null; mode = 0;
-            installerActions = null;
-            installerConfirm = installerDecline = null;
-            pauseQueue = null;
-        }
-
-        private static void Hide()
-        {
-            if (mode == 4) { Dispose(); return; }
-            if (canvasObject != null) canvasObject.SetActive(false);
+            ui?.Destroy();
+            ui = null; backdrop = card = metrics = progressTrack = progressFill = installerActions = null; preview = null;
+            state = title = detail = percent = frames = speed = eta = hint = path = elapsedLabel = downloadSize = null;
+            pauseQueue = cancelButton = copyButton = installerConfirm = installerDecline = null;
             mode = 0;
         }
+
+        private static void Hide() { if (ui != null) Dispose(); }
 
         private static void Build(int nextMode, RendererController renderer)
         {
@@ -69,63 +59,58 @@ namespace OrbitRender.UI
             mode = nextMode;
             builtRenderState = renderer.State;
             builtShowProgress = HasProgress(renderer);
-            builtScreenWidth = Screen.width;
-            builtScreenHeight = Screen.height;
-            canvasObject = UguiFactory.Canvas("OrbitRender.RendererWindow", 32764);
+            ui = UiToolkit.Create("OrbitRender.RendererWindow", Order);
             if (nextMode == 4)
             {
-                CompletionScreen.Build(canvasObject, renderer);
+                CompletionScreen.Build(ui, renderer);
                 return;
             }
-            backdropObject = UguiFactory.Image(canvasObject.transform, "Backdrop", UguiFactory.Backdrop,
-                nextMode != 3 || renderer.Busy);
-            UguiFactory.Stretch(backdropObject.GetComponent<RectTransform>());
+            backdrop = UiToolkit.Div("rw-backdrop");
+            backdrop.pickingMode = nextMode != 3 || renderer.Busy ? PickingMode.Position : PickingMode.Ignore;
+            ui.Root.Add(backdrop);
             if (nextMode == 3)
             {
-                var previewObject = UguiFactory.New(canvasObject.transform, "RenderPreview", typeof(RawImage));
-                preview = previewObject.GetComponent<RawImage>();
-                preview.color = Color.white;
-                preview.raycastTarget = false;
-                UguiFactory.Stretch(preview.rectTransform);
-                var fitter = previewObject.AddComponent<AspectRatioFitter>();
-                fitter.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+                preview = new Image { scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+                preview.AddToClassList("rw-preview");
+                backdrop.Add(preview);
                 BuildRenderCard(renderer);
             }
             else if (nextMode == 2) BuildEncoderPrompt(renderer);
             else BuildFfmpegPrompt();
         }
 
-        private static GameObject Card(float width, float height)
+        private static VisualElement Card(float width)
         {
-            width = Mathf.Min(width, Mathf.Max(1f, Screen.width - 40f));
-            var card = UguiFactory.Image(canvasObject.transform, "Card", UguiFactory.Surface, true);
-            UguiFactory.Round(card.GetComponent<Image>(), true);
-            UguiFactory.Anchor(card.GetComponent<RectTransform>(), new Vector2(.5f, .5f), new Vector2(.5f, .5f),
-                new Vector2(-width / 2f, -height / 2f), new Vector2(width / 2f, height / 2f));
-            panelObject = card;
+            card = UiToolkit.Div("rw-card");
+            card.style.width = width;
+            backdrop.Add(card);
             return card;
         }
 
-        private static Text At(Transform parent, string value, int size, float left, float top,
-            float width, float height, Color color, TextAnchor anchor = TextAnchor.UpperLeft)
+        private static Label Add(VisualElement parent, string className, string value = "")
         {
-            var text = UguiFactory.Text(parent, value, size, anchor, color);
-            var rect = text.rectTransform;
-            rect.anchorMin = new Vector2(0f, 1f); rect.anchorMax = new Vector2(0f, 1f);
-            rect.pivot = new Vector2(0f, 1f); rect.anchoredPosition = new Vector2(left, -top);
-            rect.sizeDelta = new Vector2(width, height);
-            return text;
+            var label = UiToolkit.Text(value, className);
+            parent.Add(label);
+            return label;
         }
 
-        private static Button AtButton(Transform parent, string value, Action action, bool primary,
-            float left, float top, float width, float height)
+        private static VisualElement Progress(VisualElement parent)
         {
-            var button = UguiFactory.Button(parent, value, action, primary);
-            var rect = button.GetComponent<RectTransform>();
-            rect.anchorMin = new Vector2(0f, 1f); rect.anchorMax = new Vector2(0f, 1f);
-            rect.pivot = new Vector2(0f, 1f); rect.anchoredPosition = new Vector2(left, -top);
-            rect.sizeDelta = new Vector2(width, height);
-            return button;
+            progressTrack = UiToolkit.Div("progress");
+            progressFill = UiToolkit.Div("progress-fill");
+            progressTrack.Add(progressFill);
+            parent.Add(progressTrack);
+            return progressTrack;
+        }
+
+        private static void SetProgress(float value) => progressFill.style.width = Length.Percent(Mathf.Clamp01(value) * 100f);
+
+        private static VisualElement Metric(string label)
+        {
+            var column = UiToolkit.Div("rw-metric");
+            Add(column, "rw-metric-label", label);
+            metrics.Add(column);
+            return column;
         }
 
         private static void BuildRenderCard(RendererController renderer)
@@ -133,129 +118,109 @@ namespace OrbitRender.UI
             var live = renderer.State == RenderState.Rendering;
             var completed = renderer.State == RenderState.Completed;
             var queued = RendererController.Queue.Active != null;
-            var card = Card(live ? 480f : 680f, live ? (queued ? 126f : 90f) : (completed ? 236f : builtShowProgress ? 274f : 176f) + (queued ? 42f : 0f));
-            var rect = card.GetComponent<RectTransform>();
+            Card(live ? 480f : 680f);
             if (live)
             {
-                rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(1f, 0f);
-                rect.anchoredPosition = new Vector2(-24f, 24f);
-            }
-            var width = rect.rect.width - 48f;
-            if (live)
-            {
-                BuildCompactRenderCard(card, renderer, width, queued);
+                card.AddToClassList("compact");
+                BuildCompactRenderCard(renderer, queued);
                 return;
             }
-            At(card.transform, "OrbitRender", 15, 24, 18, width * .55f, 18, UguiFactory.Accent).fontStyle = FontStyle.Bold;
-            state = At(card.transform, string.Empty, 10, 24 + width * .55f, 18, width * .45f, 18,
-                UguiFactory.Accent, TextAnchor.MiddleRight);
-            state.fontStyle = FontStyle.Bold;
-            title = At(card.transform, string.Empty, 13, 24, 43, width, 24, UguiFactory.Foreground);
-            title.fontStyle = FontStyle.Bold;
-            detail = At(card.transform, string.Empty, 11, 24, 68, width, 22, UguiFactory.Muted);
-            elapsedLabel = At(card.transform, Localization.Get("time-spent"), 9, 24, 101, width, 16, UguiFactory.Muted);
-            elapsedLabel.fontStyle = FontStyle.Bold;
-            percent = At(card.transform, string.Empty, 30, 24, completed ? 117 : 96, width, 38,
-                UguiFactory.Foreground, TextAnchor.MiddleLeft);
-            percent.fontStyle = FontStyle.Bold;
-            var track = UguiFactory.Image(card.transform, "Progress track", UguiFactory.Backdrop);
-            UguiFactory.Anchor(track.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(1f, 1f),
-                new Vector2(24f, -146f), new Vector2(-24f, -137f));
-            progress = UguiFactory.ProgressFill(track.transform);
-            metrics = UguiFactory.New(card.transform, "Metrics", typeof(RectTransform));
-            UguiFactory.Stretch(metrics.GetComponent<RectTransform>());
-            var metricWidth = width / 3f;
-            frames = Metric(0, Localization.Get("frames"), metricWidth);
-            speed = Metric(1, Localization.Get("speed"), metricWidth);
-            eta = Metric(2, Localization.Get("eta"), metricWidth);
-            hint = At(card.transform, string.Empty, 10, 24, builtShowProgress ? 219 : 101,
-                builtShowProgress ? width - 132 : width, builtShowProgress ? 22 : 42, UguiFactory.Muted);
-            path = At(card.transform, string.Empty, 10, 24, 173, width - 118, 22, UguiFactory.Muted);
-            AtButton(card.transform, Localization.Get("cancel-render"), renderer.Cancel, false,
-                24 + width - 118, 216, 118, 28);
-            AtButton(card.transform, Localization.Get("copy-path"), () => GUIUtility.systemCopyBuffer = renderer.OutputPath,
-                false, 24 + width - 110, 170, 110, 28);
+            var header = UiToolkit.Div("rw-row");
+            Add(header, "rw-brand", "OrbitRender");
+            state = Add(header, "rw-state");
+            card.Add(header);
+            title = Add(card, "rw-title");
+            detail = Add(card, "rw-detail");
+            elapsedLabel = Add(card, "rw-metric-label", Localization.Get("time-spent"));
+            percent = Add(card, "rw-percent");
+            Progress(card);
+            metrics = UiToolkit.Div("rw-metrics"); card.Add(metrics);
+            frames = Add(Metric(Localization.Get("frames")), "rw-metric-value");
+            speed = Add(Metric(Localization.Get("speed")), "rw-metric-value");
+            eta = Add(Metric(Localization.Get("eta")), "rw-metric-value");
+            hint = Add(card, "rw-hint");
+            var footer = UiToolkit.Div("rw-row");
+            path = Add(footer, "rw-hint rw-path");
+            copyButton = UiToolkit.Button(Localization.Get("copy-path"), () => GUIUtility.systemCopyBuffer = renderer.OutputPath);
+            footer.Add(copyButton);
+            card.Add(footer);
+            cancelButton = UiToolkit.Button(Localization.Get("cancel-render"), renderer.Cancel);
+            card.Add(cancelButton);
             if (queued)
-                pauseQueue = AtButton(card.transform, Localization.Get("queue-pause-after-current"),
-                    RendererController.Queue.Pause, false, 24, builtShowProgress ? 256 : 152, width, 28);
+            {
+                pauseQueue = UiToolkit.Button(Localization.Get("queue-pause-after-current"), RendererController.Queue.Pause);
+                card.Add(pauseQueue);
+            }
         }
 
-        private static void BuildCompactRenderCard(GameObject card, RendererController renderer, float width, bool queued)
+        private static void BuildCompactRenderCard(RendererController renderer, bool queued)
         {
-            state = At(card.transform, string.Empty, 10, 16, 12, 1, 1, UguiFactory.Accent);
-            state.gameObject.SetActive(false);
-            title = At(card.transform, string.Empty, 13, 16, 12, width - 96, 20, UguiFactory.Foreground);
-            title.fontStyle = FontStyle.Bold;
-            detail = At(card.transform, string.Empty, 10, 16, 32, width - 96, 18, UguiFactory.Muted);
-            percent = At(card.transform, string.Empty, 13, 16, 52, 55, 20, UguiFactory.Foreground);
-            percent.fontStyle = FontStyle.Bold;
-            metrics = UguiFactory.New(card.transform, "Metrics", typeof(RectTransform));
-            UguiFactory.Stretch(metrics.GetComponent<RectTransform>());
-            var metricWidth = Mathf.Max(0f, (width - 56f) / 3f);
-            frames = At(metrics.transform, string.Empty, 10, 72, 52, metricWidth, 20, UguiFactory.Muted);
-            speed = At(metrics.transform, string.Empty, 10, 72 + metricWidth, 52, metricWidth, 20, UguiFactory.Muted);
-            eta = At(metrics.transform, string.Empty, 10, 72 + metricWidth * 2, 52, metricWidth, 20, UguiFactory.Muted);
-            hint = At(card.transform, string.Empty, 10, 16, 72, width, 16, UguiFactory.Muted);
-            path = At(card.transform, string.Empty, 10, 16, 12, 1, 1, UguiFactory.Muted);
-            elapsedLabel = At(card.transform, string.Empty, 9, 16, 12, 1, 1, UguiFactory.Muted);
-            AtButton(card.transform, Localization.Get("cancel"), renderer.Cancel, false, width - 72, 12, 88, 32);
-            AtButton(card.transform, Localization.Get("copy-path"), () => GUIUtility.systemCopyBuffer = renderer.OutputPath,
-                false, 16, 12, 1, 1);
-            var track = UguiFactory.Image(card.transform, "Progress track", UguiFactory.Backdrop);
-            UguiFactory.Anchor(track.GetComponent<RectTransform>(), new Vector2(0f, 0f), new Vector2(1f, 0f),
-                new Vector2(16f, 10f), new Vector2(-16f, 16f));
-            progress = UguiFactory.ProgressFill(track.transform);
+            var top = UiToolkit.Div("rw-row");
+            var texts = UiToolkit.Div("rw-grow");
+            title = Add(texts, "rw-title");
+            detail = Add(texts, "rw-detail");
+            top.Add(texts);
+            cancelButton = UiToolkit.Button(Localization.Get("cancel"), renderer.Cancel);
+            top.Add(cancelButton);
+            card.Add(top);
+            var row = UiToolkit.Div("rw-row");
+            percent = Add(row, "rw-percent small");
+            metrics = UiToolkit.Div("rw-metrics inline"); row.Add(metrics);
+            frames = Add(metrics, "rw-metric-value");
+            speed = Add(metrics, "rw-metric-value");
+            eta = Add(metrics, "rw-metric-value");
+            card.Add(row);
+            hint = Add(card, "rw-hint");
+            Progress(card);
             if (queued)
-                pauseQueue = AtButton(card.transform, Localization.Get("queue-pause-after-current"),
-                    RendererController.Queue.Pause, false, 16, 78, width + 16, 28);
-        }
-        private static Text Metric(int index, string label, float width)
-        {
-            At(metrics.transform, label, 9, 24 + width * index, 159, width - 8, 16,
-                UguiFactory.Muted).fontStyle = FontStyle.Bold;
-            return At(metrics.transform, string.Empty, 11, 24 + width * index, 176, width - 8, 24,
-                UguiFactory.Foreground);
+            {
+                pauseQueue = UiToolkit.Button(Localization.Get("queue-pause-after-current"), RendererController.Queue.Pause);
+                card.Add(pauseQueue);
+            }
+            // Unused in the compact layout but updated like the full card.
+            state = new Label(); path = new Label(); elapsedLabel = new Label();
         }
 
         private static bool HasProgress(RendererController renderer) => renderer.TotalFrames > 0
             && (renderer.State == RenderState.Rendering || renderer.State == RenderState.Finishing);
 
+        private static void Show(VisualElement element, bool visible) =>
+            element.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
+
         private static void UpdateRender(RendererController renderer)
         {
-            canvasObject.SetActive(true);
-            var busyBackdrop = renderer.Busy;
-            backdropObject.SetActive(busyBackdrop);
-            preview.gameObject.SetActive(renderer.State == RenderState.Rendering && renderer.ShowPreviewForRun
-                && renderer.RenderPreviewTexture != null);
-            preview.texture = renderer.RenderPreviewTexture;
-            if (renderer.RenderPreviewTexture != null)
-                preview.GetComponent<AspectRatioFitter>().aspectRatio =
-                    renderer.RenderPreviewTexture.width / (float)Mathf.Max(1, renderer.RenderPreviewTexture.height);
-            panelObject.SetActive(renderer.ToastVisible || renderer.EncoderFallbackPending);
-            if (!panelObject.activeSelf) return;
+            ui.Root.style.display = DisplayStyle.Flex;
+            Show(backdrop, renderer.Busy);
+            var previewVisible = renderer.State == RenderState.Rendering && renderer.ShowPreviewForRun
+                && renderer.RenderPreviewTexture != null;
+            Show(preview, previewVisible);
+            if (previewVisible && preview.image != renderer.RenderPreviewTexture) preview.image = renderer.RenderPreviewTexture;
+            var cardVisible = renderer.ToastVisible || renderer.EncoderFallbackPending;
+            Show(card, cardVisible);
+            if (!cardVisible) return;
             if (pauseQueue != null)
             {
-                pauseQueue.interactable = RendererController.Queue.IsRunning;
-                pauseQueue.GetComponentInChildren<Text>().text = Localization.Get(RendererController.Queue.IsRunning
+                pauseQueue.SetEnabled(RendererController.Queue.IsRunning);
+                pauseQueue.text = Localization.Get(RendererController.Queue.IsRunning
                     ? "queue-pause-after-current" : "queue-paused");
             }
-            state.text = StateLabel(renderer.State); state.color = StateColor(renderer.State);
+            state.text = StateLabel(renderer.State); state.style.color = StateColor(renderer.State);
             title.text = StateTitle(renderer.State);
             detail.text = renderer.Message ?? renderer.ToastText ?? string.Empty;
             var showProgress = HasProgress(renderer);
             var completed = renderer.State == RenderState.Completed;
-            percent.gameObject.SetActive(showProgress || completed);
-            progress.transform.parent.gameObject.SetActive(showProgress);
-            metrics.SetActive(showProgress);
-            elapsedLabel.gameObject.SetActive(completed);
-            hint.gameObject.SetActive(renderer.State != RenderState.Rendering && (showProgress || !completed));
-            path.gameObject.SetActive(completed && !string.IsNullOrEmpty(renderer.OutputPath));
-            var buttons = panelObject.GetComponentsInChildren<Button>(true);
-            if (buttons.Length > 0) buttons[0].gameObject.SetActive(renderer.State == RenderState.Rendering);
-            if (buttons.Length > 1) buttons[1].gameObject.SetActive(path.gameObject.activeSelf);
+            Show(percent, showProgress || completed);
+            Show(progressTrack, showProgress);
+            Show(metrics, showProgress);
+            Show(elapsedLabel, completed);
+            Show(hint, renderer.State != RenderState.Rendering && (showProgress || !completed));
+            var pathVisible = completed && !string.IsNullOrEmpty(renderer.OutputPath);
+            Show(path, pathVisible);
+            Show(cancelButton, renderer.State == RenderState.Rendering);
+            if (copyButton != null) Show(copyButton, pathVisible);
             if (showProgress)
             {
-                UguiFactory.SetProgress(progress, (float)renderer.CapturedFrames / renderer.TotalFrames);
+                SetProgress((float)renderer.CapturedFrames / renderer.TotalFrames);
                 percent.text = renderer.ProgressPercentText ?? string.Empty;
                 frames.text = renderer.ProgressText ?? string.Empty;
                 speed.text = renderer.SpeedText ?? string.Empty;
@@ -273,62 +238,45 @@ namespace OrbitRender.UI
 
         private static void BuildEncoderPrompt(RendererController renderer)
         {
-            var card = Card(760f, 230f);
-            var width = card.GetComponent<RectTransform>().rect.width - 48f;
-            At(card.transform, Localization.Get("encoder-confirmation"), 15, 24, 18, width, 24,
-                UguiFactory.Accent).fontStyle = FontStyle.Bold;
-            At(card.transform, Localization.Get("the-selected-hardware-encoder-could-not-be-initialized"), 13,
-                24, 52, width, 38, UguiFactory.Foreground).fontStyle = FontStyle.Bold;
-            At(card.transform, renderer.EncoderFallbackReason ?? string.Empty, 11, 24, 94, width, 54, UguiFactory.Muted);
-            At(card.transform, Localization.Get("use-software-encoder-for-this-render-your-saved-encoder"), 11,
-                24, 150, width, 28, UguiFactory.Muted);
-            AtButton(card.transform, Localization.Get("use-software-and-continue"), renderer.ConfirmEncoderFallback,
-                true, 24, 188, 310, 34);
-            AtButton(card.transform, Localization.Get("cancel-render"), renderer.RejectEncoderFallback,
-                false, 350, 188, 160, 34);
+            Card(760f);
+            Add(card, "rw-brand", Localization.Get("encoder-confirmation"));
+            Add(card, "rw-title", Localization.Get("the-selected-hardware-encoder-could-not-be-initialized"));
+            Add(card, "rw-detail", renderer.EncoderFallbackReason ?? string.Empty);
+            Add(card, "rw-hint", Localization.Get("use-software-encoder-for-this-render-your-saved-encoder"));
+            var actions = UiToolkit.Div("rw-actions");
+            var confirm = UiToolkit.Button(Localization.Get("use-software-and-continue"), renderer.ConfirmEncoderFallback, true);
+            actions.Add(confirm);
+            actions.Add(UiToolkit.Button(Localization.Get("cancel-render"), renderer.RejectEncoderFallback));
+            card.Add(actions);
+            confirm.schedule.Execute(() => confirm.Focus());
         }
 
         private static void BuildFfmpegPrompt()
         {
-            var scale = Mathf.Min(1f, Screen.width / 400f, Screen.height / 460f);
-            canvasObject.GetComponent<CanvasScaler>().scaleFactor = Mathf.Max(.1f, scale);
-            var card = Card(560f, 320f);
-            card.GetComponent<RectTransform>().SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal,
-                Mathf.Min(560f, Screen.width / Mathf.Max(.1f, scale) - 40f));
-            var width = card.GetComponent<RectTransform>().rect.width - 56f;
-            state = At(card.transform, string.Empty, 24, 28, 28, width, 34, UguiFactory.Foreground);
-            state.fontStyle = FontStyle.Bold;
-            title = At(card.transform, string.Empty, 15, 28, 76, width, 60, UguiFactory.Foreground);
-            detail = At(card.transform, string.Empty, 13, 28, 148, width, 60, UguiFactory.Muted);
-            var track = UguiFactory.Image(card.transform, "Progress track", UguiFactory.Control);
-            progress = UguiFactory.ProgressFill(track.transform);
-            percent = At(card.transform, string.Empty, 13, 28, 0, width * .45f, 24, UguiFactory.Foreground);
-            path = At(card.transform, string.Empty, 13, 28 + width * .45f, 0, width * .55f, 24,
-                UguiFactory.Muted, TextAnchor.UpperRight);
-            installerActions = UguiFactory.New(card.transform, "Installer actions", typeof(RectTransform));
-            UguiFactory.Stretch(installerActions.GetComponent<RectTransform>());
-            installerDecline = AtButton(installerActions.transform, Localization.Get("not-now"),
-                FfmpegInstaller.DeclineInstall, false, 28, 0, (width - 12f) * .4f, 44);
-            installerConfirm = AtButton(installerActions.transform, Localization.Get("install-ffmpeg"),
-                FfmpegInstaller.ConfirmInstall, true, 28 + (width - 12f) * .4f + 12f, 0,
-                (width - 12f) * .6f, 44);
-            var events = UnityEngine.EventSystems.EventSystem.current;
-            if (events != null) events.SetSelectedGameObject(installerConfirm.gameObject);
+            Card(560f);
+            card.AddToClassList("installer");
+            state = Add(card, "rw-heading");
+            title = Add(card, "rw-title large");
+            detail = Add(card, "rw-detail");
+            Progress(card);
+            var row = UiToolkit.Div("rw-row");
+            percent = Add(row, "rw-detail");
+            downloadSize = Add(row, "rw-detail right");
+            card.Add(row);
+            path = downloadSize;
+            installerActions = UiToolkit.Div("rw-actions");
+            installerDecline = UiToolkit.Button(Localization.Get("not-now"), FfmpegInstaller.DeclineInstall);
+            installerConfirm = UiToolkit.Button(Localization.Get("install-ffmpeg"), FfmpegInstaller.ConfirmInstall, true);
+            installerActions.Add(installerDecline); installerActions.Add(installerConfirm);
+            card.Add(installerActions);
+            var confirm = installerConfirm;
+            confirm.schedule.Execute(() => confirm.Focus());
         }
 
         private static void UpdateFfmpeg()
         {
-            // A partially built prompt can happen if UI construction was interrupted
-            // by a scene change. Rebuild on the next frame instead of throwing from
-            // LateUpdate every frame.
-            if (canvasObject == null || panelObject == null || state == null || title == null
-                || detail == null || progress == null || percent == null || path == null
-                || installerActions == null || installerConfirm == null || installerDecline == null)
-            {
-                Hide();
-                return;
-            }
-            canvasObject.SetActive(true);
+            if (ui == null || card == null || state == null || installerActions == null) { Hide(); return; }
+            ui.Root.style.display = DisplayStyle.Flex;
             var downloading = FfmpegInstaller.IsDownloading;
             var waiting = FfmpegInstaller.IsAwaitingConsent;
             state.text = waiting ? Localization.Get("ffmpeg-installation") : Localization.Get("installing-ffmpeg");
@@ -336,31 +284,15 @@ namespace OrbitRender.UI
                 : Localization.Get("downloading-ffmpeg-for-this-platform-the-renderer-will");
             detail.text = waiting ? Localization.Get("the-download-comes-from-the-ffmpeg-build-provider-and-i")
                 : FfmpegInstaller.StatusMessage;
-            title.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, title.preferredHeight);
-            var detailTop = 76f + title.preferredHeight + 16f;
-            detail.rectTransform.anchoredPosition = new Vector2(28f, -detailTop);
-            detail.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, detail.preferredHeight);
-            var footerTop = detailTop + detail.preferredHeight + 28f;
-            panelObject.GetComponent<RectTransform>().SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical,
-                footerTop + 44f + 28f);
-            installerDecline.GetComponent<RectTransform>().anchoredPosition = new Vector2(28f, -footerTop);
-            var confirmRect = installerConfirm.GetComponent<RectTransform>();
-            confirmRect.anchoredPosition = new Vector2(confirmRect.anchoredPosition.x, -footerTop);
-            UguiFactory.Anchor(progress.transform.parent.GetComponent<RectTransform>(),
-                new Vector2(0f, 1f), new Vector2(1f, 1f),
-                new Vector2(28f, -footerTop - 6f), new Vector2(-28f, -footerTop));
-            percent.rectTransform.anchoredPosition = new Vector2(28f, -footerTop - 18f);
-            path.rectTransform.anchoredPosition = new Vector2(path.rectTransform.anchoredPosition.x, -footerTop - 18f);
-            progress.transform.parent.gameObject.SetActive(downloading);
-            percent.gameObject.SetActive(downloading); path.gameObject.SetActive(downloading);
-            installerActions.SetActive(waiting);
+            Show(progressTrack, downloading); Show(percent, downloading); Show(downloadSize, downloading);
+            Show(installerActions, waiting);
             if (waiting && Input.GetKeyDown(KeyCode.Escape)) FfmpegInstaller.DeclineInstall();
             if (!downloading) return;
-            UguiFactory.SetProgress(progress, (float)FfmpegInstaller.Progress);
+            SetProgress((float)FfmpegInstaller.Progress);
             percent.text = FfmpegInstaller.HasDownloadSize
                 ? Localization.FormatWithCurrentCulture("ffmpeg-progress-percent", FfmpegInstaller.Progress * 100d)
                 : Localization.Get("ffmpeg-progress-waiting-for-size");
-            path.text = FormatFfmpegDownloadSize();
+            downloadSize.text = FormatFfmpegDownloadSize();
         }
 
         private static string StateLabel(RenderState value)
@@ -372,7 +304,7 @@ namespace OrbitRender.UI
             case RenderState.Finishing:return Localization.Get("finishing-video"); case RenderState.Completed:return Localization.Get("export-complete");
             case RenderState.Cancelled:return Localization.Get("render-cancelled-status"); case RenderState.Failed:return Localization.Get("render-failed-status"); default:return Localization.Get("render-status"); } }
         private static Color StateColor(RenderState value) => value == RenderState.Completed ? new Color(.55f,.9f,.73f)
-            : value == RenderState.Failed || value == RenderState.Cancelled ? new Color(.94f,.76f,.48f) : UguiFactory.Accent;
+            : value == RenderState.Failed || value == RenderState.Cancelled ? new Color(.94f,.76f,.48f) : new Color(.898f,.545f,.647f);
         private static string CompactPath(string value) => string.IsNullOrEmpty(value) ? string.Empty : Localization.Format("output-file", Path.GetFileName(value));
         private static string FormatElapsed(double seconds)
         { if(double.IsNaN(seconds)||double.IsInfinity(seconds))return "—"; var d=TimeSpan.FromSeconds(Math.Max(0d,seconds));
