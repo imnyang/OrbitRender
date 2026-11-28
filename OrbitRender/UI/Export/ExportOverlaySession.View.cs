@@ -32,14 +32,14 @@ namespace OrbitRender.UI.Export
             key = key, kind = "toggle", label = label, value = (bool)typeof(UserRenderPreset).GetField(key).GetValue(draft.Values)
         };
 
-        internal ExportView View()
+        internal ExportView View(bool queueWindow = false)
         {
             NormalizeAudio();
             var v = draft.Values;
             var controls = new List<ExportControl>();
-            if (tab == 0) { BasicControls(controls); RenderingControls(controls); }
-            else if (tab == 1) GameControls(controls);
-            else { QueueControls(controls); controls.Add(Button(ExportActions.RecoverAudio, L("recovery-retry"))); }
+            if (queueWindow) QueueControls(controls);
+            else if (tab == 0) { BasicControls(controls); RenderingControls(controls); }
+            else { GameControls(controls); controls.Add(Button(ExportActions.RecoverAudio, L("recovery-retry"))); }
             var footer = new List<ExportControl> {
                 new ExportControl { key = "FileNameFormat", kind = "text", label = L("filename-format"), value = v.FileNameFormat },
                 Select("Container", L("output-format"), (int)v.Container, new[] { Option(0, L("auto")), Option(1, ".mp4"), Option(2, ".ts"), Option(3, ".mkv"), Option(4, ".mov") })
@@ -48,7 +48,7 @@ namespace OrbitRender.UI.Export
             try
             {
                 footer.Add(Note("filename-preview", Localization.Format("export-filename-preview",
-                    OutputFormat.FileName(v.FileNameFormat, draft.FilenameVariables(filenameTime, filenameId)) + OutputFormat.Extension(v.Container, v.Codec))));
+                    OutputFormat.FileName(v.FileNameFormat, draft.FilenameVariables(filenameTime, filenameId)) + OutputFormat.Extension(v.Container, draft.EffectiveCodec))));
             }
             catch (FormatException error)
             {
@@ -69,20 +69,22 @@ namespace OrbitRender.UI.Export
             return new ExportView {
                 tab = tab, revision = revision, title = L("export-video"), closeLabel = L("cancel"),
                 selectionHint = !selection ? L("select-at-least-two-tiles-to-export-a-selection") : "",
-                tabs = new[] { L("export-tab-basic"), L("export-tab-game"), L("export-tab-queue") },
+                tabs = new[] { L("export-tab-basic"), L("export-tab-game") },
                 sectionLabels = new[] { L("preset"), L("export-section-video"), L("export-audio"), L("export-section-output"),
                     L("visible-components"), L("video-encoder"), L("export-section-performance"), L("export-tab-queue"),
                     L("export-section-gameplay"), L("export-section-recovery"), L("export-section-defaults"), L("export-section-storage") },
                 controls = controls.ToArray(), footer = footer.ToArray(),
                 actions = new[] {
                     selection ? Button(ExportActions.RenderSelection, L("export-video-selection"), busy) : Button(ExportActions.RenderFull, L("export-video"), busy),
-                    selection ? Button(ExportActions.QueueAddSelection, L("queue-add-selection"), busy) : Button(ExportActions.QueueAddFull, L("queue-add-full"), busy),
                     Button(ExportActions.SaveDefault, L("export-save-default"), busy) },
                 queueLabels = new[] { L("queue-up"), L("queue-down"), L("queue-remove"), L("completion-open-video") },
-                queue = tab == 2 ? queue.Items.Select(item => {
+                queue = queueWindow ? queue.Items.Select((item, index) => {
                     if (!queueIds.ContainsKey(item)) queueIds[item] = Guid.NewGuid().ToString("N");
+                    var waiting = item.State == QueueItemState.Pending;
                     return new ExportQueueRow { id = queueIds[item], caption = L("queue-state-" + item.State.ToString().ToLowerInvariant()) + " · " + item.Label,
-                        error = item.Error, output = item.Output, movable = item.State == QueueItemState.Pending,
+                        error = item.Error, output = item.Output,
+                        canMoveUp = waiting && index > 0 && queue.Items[index - 1].State == QueueItemState.Pending,
+                        canMoveDown = waiting && index + 1 < queue.Items.Count && queue.Items[index + 1].State == QueueItemState.Pending,
                         removable = item.State != QueueItemState.Running, canOpen = item.State == QueueItemState.Completed && !string.IsNullOrEmpty(item.Output) };
                 }).ToArray() : new ExportQueueRow[0],
                 message = string.IsNullOrEmpty(message) ? AudioPreview.ErrorMessage ?? "" : message,
@@ -101,14 +103,15 @@ namespace OrbitRender.UI.Export
                 .Concat(UserRenderPresets.Items(Main.Settings).Where(p => p != null).Select(p => new ExportOption("user:" + p.Name, "Preset · " + p.Name))).ToArray();
             fields.Add(Select("Preset", L("preset"), selectedPreset ?? "builtin:" + draft.Preset, presets));
             fields.Add(Text("Width", L("width"))); fields.Add(Text("Height", L("height")));
-            if (v.Codec != VideoCodec.ProRes) fields.Add(Text("BitrateMbps", L("bitrate") + " (Mbps)"));
+            if (draft.EffectiveCodec != VideoCodec.ProRes) fields.Add(Text("BitrateMbps", L("bitrate") + " (Mbps)"));
             fields.Add(Text("Fps", L("ingame-fps"))); fields.Add(Text("VideoFps", L("video-fps")));
             VideoEncodingControls(fields);
             fields.Add(Toggle("CaptureAudio", L("capture-audio")));
             if (v.CaptureAudio)
             {
-                fields.Add(Select("AudioCodec", L("audio-codec"), (int)v.AudioCodec,
-                    ExportChoices.AudioChoices(v.Container, v.Codec).Select(c => Option((int)c, ExportChoices.AudioCodecLabel(c))).ToArray()));
+                fields.Add(Select("AudioCodec", L("audio-codec"),
+                    (int)AudioCodecCatalog.CompatibleSelection(v.AudioCodec, OutputFormat.Extension(v.Container, draft.EffectiveCodec)),
+                    ExportChoices.AudioChoices(v.Container, draft.EffectiveCodec).Select(c => Option((int)c, ExportChoices.AudioCodecLabel(c))).ToArray()));
                 fields.Add(Text("AudioGainDb", L("audio-volume-db")));
                 fields.Add(new ExportControl { key = "AudioGainSlider", kind = "slider", label = L("audio-volume-db"), value = v.AudioGainDb,
                     min = RendererSettings.MinAudioGainDb, max = RendererSettings.MaxAudioGainDb });
@@ -160,34 +163,48 @@ namespace OrbitRender.UI.Export
         private void VideoEncodingControls(List<ExportControl> fields)
         {
             var v = draft.Values;
-            var available = ExportChoices.AvailableEncoders(v.BitDepth, v.Container, v.ProResProfile);
-            var choices = available.Choices;
+            bool hdrifyAvailable = RendererController.HasHdrifyExportAssets;
+            fields.Add(new ExportControl {
+                key = "HdrTest", kind = "toggle", label = L("hdr-test"), value = draft.HdrTest,
+                disabled = !hdrifyAvailable && !draft.HdrTest
+            });
+            if (!hdrifyAvailable) fields.Add(Note("hdr-test-note", L("hdr-test-requires-hdrify")));
+            var available = ExportChoices.AvailableEncoders(draft.EffectiveBitDepth, v.Container, v.ProResProfile);
+            var choices = available.Choices.Where(choice => !draft.HdrTest || choice.Codec == VideoCodec.H265).ToArray();
+            var selected = new EncoderAvailability.Choice(draft.EffectiveCodec, draft.EffectiveEncoder);
             // Preserve the saved selection while asynchronous probes complete.
-            if (!choices.Any(choice => choice.Codec == v.Codec && choice.Encoder == v.Encoder))
-                choices = new[] { new EncoderAvailability.Choice(v.Codec, v.Encoder) }.Concat(choices).ToArray();
-            fields.Add(Select("EncoderChoice", L("video-encoder"), ((int)v.Codec) + ":" + ((int)v.Encoder),
+            if (!choices.Any(choice => choice.Codec == selected.Codec && choice.Encoder == selected.Encoder))
+                choices = new[] { selected }.Concat(choices).ToArray();
+            fields.Add(Select("EncoderChoice", L("video-encoder"), ((int)selected.Codec) + ":" + ((int)selected.Encoder),
                 choices.Select(choice => new ExportOption(((int)choice.Codec) + ":" + ((int)choice.Encoder), ExportChoices.EncoderLabel(choice), ExportChoices.CodecGroup(choice.Codec))).ToArray(), choices.Length == 0));
             if (choices.Length == 0) fields.Add(Note("encoder-state", L(available.Complete ? "no-compatible-encoders" : "checking-available-encoders")));
-            if (v.Codec == VideoCodec.ProRes)
+            if (selected.Codec == VideoCodec.ProRes)
             {
                 fields.Add(Select("ProResProfile", L("prores-profile"), (int)v.ProResProfile,
                     ExportChoices.ProResProfileChoices.Select((profile, index) => Option((int)profile, ExportChoices.ProResProfileLabels[index])).ToArray()));
                 fields.Add(Note("prores-profile-note", L("prores-profile-note")));
             }
-            if (v.Codec != VideoCodec.ProRes && v.Codec != VideoCodec.FFV1)
+            if (selected.Codec != VideoCodec.ProRes && selected.Codec != VideoCodec.FFV1)
             {
                 fields.Add(Select("Encoding", L("encoding-speed"), (int)v.Encoding, new[] { Option(0, L("maximum")), Option(1, L("balanced")), Option(2, L("quality")) }));
-                fields.Add(Select("BitDepth", L("video-bit-depth"), (int)v.BitDepth, new[] { Option(0, "8-bit"), Option(1, "10-bit") }));
+                if (draft.HdrTest) fields.Add(Note("hdr-test-encoder", L("hdr-test-encoder")));
+                else fields.Add(Select("BitDepth", L("video-bit-depth"), (int)v.BitDepth, new[] { Option(0, "8-bit"), Option(1, "10-bit") }));
             }
         }
 
         private void QueueControls(List<ExportControl> fields)
         {
             var queue = RendererController.Queue;
+            var renderer = RendererController.Instance;
+            var busy = renderer == null || renderer.Busy || queue.IsRunning;
             fields.Add(Note("queue-heading", Localization.Format("queue-heading", queue.PendingCount)));
-            fields.Add(Button(ExportActions.QueueStart, L("queue-start"), !queue.HasPending || queue.IsRunning || RendererController.Instance == null || RendererController.Instance.Busy));
-            fields.Add(Button(ExportActions.QueuePause, L("queue-pause-after-current"), !queue.IsRunning));
-            fields.Add(Button(ExportActions.QueueClear, L("queue-clear-finished")));
+            fields.Add(Button(ExportActions.QueueAddFull, L("queue-add-full"), busy));
+            fields.Add(Button(ExportActions.QueueAddSelection, L("queue-add-selection"), busy || SelectedTiles().Length < 2));
+            fields.Add(queue.IsRunning
+                ? Button(ExportActions.QueuePause, L("queue-pause-after-current"))
+                : Button(ExportActions.QueueStart, L("queue-start"), busy || !queue.HasPending));
+            fields.Add(Button(ExportActions.QueueClear, L("queue-clear-finished"),
+                !queue.Items.Any(item => item.State != QueueItemState.Pending && item.State != QueueItemState.Running)));
             if (queue.Items.Count == 0) fields.Add(Note("queue-empty", L("export-queue-empty")));
         }
 

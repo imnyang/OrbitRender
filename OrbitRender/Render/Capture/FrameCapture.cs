@@ -37,6 +37,7 @@ namespace OrbitRender.Render.Capture
         private sealed class CameraState
         {
             public Camera Camera;
+            public bool AllowHdr;
             public RenderTexture Target;
             public int CullingMask;
             public CameraClearFlags ClearFlags;
@@ -156,6 +157,9 @@ namespace OrbitRender.Render.Capture
         private readonly int originalPositionStateInt;
         private readonly PositionState originalPositionState;
         private readonly TextureFormat readbackFormat;
+        private readonly RenderTextureFormat captureFormat;
+        private RenderTexture pqTarget;
+        private Material pqMaterial;
         private readonly bool overlayActive, quadActive;
         private readonly int mainMask;
         private Camera hudOverlayCamera;
@@ -186,7 +190,7 @@ namespace OrbitRender.Render.Capture
         public int PeakPendingReadbacks => peakPending;
         public long BindCalls => bindCalls;
         public long BindPropertyWrites => bindPropertyWrites;
-        internal string RawFrameFormat => readbackFormat == TextureFormat.RGB24 ? "rgb24" : "rgba";
+        internal string RawFrameFormat => encoder.RawInputFormat;
         private readonly bool manualGameplay = Main.IsBatchMode
             ? Environment.GetEnvironmentVariable("ORBITRENDER_MANUAL_CAMERAS") != "0"
             : Environment.GetEnvironmentVariable("ORBITRENDER_MANUAL_CAMERAS") == "1";
@@ -208,7 +212,7 @@ namespace OrbitRender.Render.Capture
 
         internal FrameCapture(FFmpegEncoder encoder, int width, int height,
             IEnumerable<Canvas> captureCanvases = null, bool showModOverlay = false, bool replayOverlays = false,
-            HostedReplayDriver replayHost = null)
+            HostedReplayDriver replayHost = null, Shader hdrPqShader = null, float hdrPaperWhiteNits = 0f)
         {
             this.replayOverlays = replayOverlays;
             this.replayHost = replayHost;
@@ -217,8 +221,9 @@ namespace OrbitRender.Render.Capture
             this.encoder = encoder;
             this.width = width;
             this.height = height;
-            readbackFormat = encoder.RawPixelFormat == RawVideoPixelFormat.Rgb24
-                ? TextureFormat.RGB24 : TextureFormat.RGBA32;
+            captureFormat = encoder.IsHdr ? RenderTextureFormat.ARGBHalf : RenderTextureFormat.ARGB32;
+            readbackFormat = encoder.IsHdr ? TextureFormat.RGBA64
+                : encoder.RawPixelFormat == RawVideoPixelFormat.Rgb24 ? TextureFormat.RGB24 : TextureFormat.RGBA32;
             gameCamera = scrCamera.instance;
             if (gameCamera == null || gameCamera.Bgcamstatic == null || gameCamera.BGcam == null || gameCamera.camobj == null)
                 throw new InvalidOperationException("ADOFAI camera chain is not available.");
@@ -229,16 +234,26 @@ namespace OrbitRender.Render.Capture
             overlayActive = gameCamera.Overlaycam != null && gameCamera.Overlaycam.gameObject.activeSelf;
             quadActive = gameCamera.quad != null && gameCamera.quad.activeSelf;
             mainMask = gameCamera.camobj.cullingMask;
-            target = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32) {
+            target = new RenderTexture(width, height, 24, captureFormat) {
                 name = "OrbitRender Frame", antiAliasing = 1, useMipMap = false, autoGenerateMips = false
             };
-            gameTarget = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32) {
+            gameTarget = new RenderTexture(width, height, 24, captureFormat) {
                 name = "OrbitRender Gameplay Feedback", antiAliasing = 1, useMipMap = false, autoGenerateMips = false
             };
             try
             {
                 if (!target.Create()) throw new InvalidOperationException("Cannot allocate render target.");
                 if (!gameTarget.Create()) throw new InvalidOperationException("Cannot allocate gameplay feedback target.");
+                if (encoder.IsHdr)
+                {
+                    pqTarget = new RenderTexture(width, height, 0, RenderTextureFormat.ARGB64, RenderTextureReadWrite.Linear) {
+                        name = "OrbitRender PQ Export", antiAliasing = 1
+                    };
+                    if (!pqTarget.Create()) throw new InvalidOperationException("Cannot allocate the PQ export texture.");
+                    pqMaterial = new Material(hdrPqShader);
+                    pqMaterial.SetFloat("_PaperWhiteNits", hdrPaperWhiteNits);
+                    pqMaterial.SetFloat("_GammaInput", QualitySettings.activeColorSpace == ColorSpace.Gamma ? 1f : 0f);
+                }
                 ClearTexture(target, Color.black);
                 ClearTexture(gameTarget, Color.black);
                 Add(gameCamera.Bgcamstatic); Add(gameCamera.BGcam); Add(gameCamera.camobj);
@@ -293,7 +308,7 @@ namespace OrbitRender.Render.Capture
                     else canvas.enabled = false;
                 }
                 if (!SystemInfo.supportsAsyncGPUReadback)
-                    fallback = new Texture2D(width, height, readbackFormat, false);
+                    fallback = new Texture2D(width, height, readbackFormat, false, encoder.IsHdr);
                 Bind();
             }
             catch { Dispose(); throw; }
@@ -321,6 +336,7 @@ namespace OrbitRender.Render.Capture
             if (cameras.Exists(s => s.Camera == camera)) return;
             cameras.Add(new CameraState {
                 Camera = camera,
+                AllowHdr = camera.allowHDR,
                 Target = camera.targetTexture,
                 CullingMask = camera.cullingMask,
                 ClearFlags = camera.clearFlags,
@@ -505,6 +521,11 @@ namespace OrbitRender.Render.Capture
                     // texture. RendererController calls Bind from its last
                     // LateUpdate, immediately before Unity's normal camera pass.
                     var cameraTarget = state.Camera == hudOverlayCamera ? target : gameTarget;
+                    if (encoder.IsHdr && !state.Camera.allowHDR)
+                    {
+                        state.Camera.allowHDR = true;
+                        RecordBindWrite();
+                    }
                     if (state.Camera.targetTexture != cameraTarget)
                     {
                         state.Camera.targetTexture = cameraTarget;
@@ -693,6 +714,11 @@ namespace OrbitRender.Render.Capture
             Drain(false);
             lastPending = null;
             var source = SelectCaptureSource();
+            if (pqTarget != null)
+            {
+                Graphics.Blit(source, pqTarget, pqMaterial, 1);
+                source = pqTarget;
+            }
             if (!encoder.TryRent(out var buffer))
             {
                 long waitStart = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -773,7 +799,7 @@ namespace OrbitRender.Render.Capture
 
             if (customFrameHold == null)
             {
-                customFrameHold = new RenderTexture(width, height, 0, RenderTextureFormat.ARGB32) {
+                customFrameHold = new RenderTexture(width, height, 0, captureFormat) {
                     name = "OrbitRender Custom FPS Hold", antiAliasing = 1,
                     useMipMap = false, autoGenerateMips = false
                 };
@@ -836,6 +862,7 @@ namespace OrbitRender.Render.Capture
             pinnedFrames.Clear();
             foreach (var state in cameras) if (state.Camera != null) {
                 state.Camera.targetTexture = state.Target;
+                if (encoder.IsHdr) state.Camera.allowHDR = state.AllowHdr;
                 state.Camera.cullingMask = state.CullingMask;
                 state.Camera.clearFlags = state.ClearFlags;
                 state.Camera.backgroundColor = state.BackgroundColor;
@@ -878,6 +905,8 @@ namespace OrbitRender.Render.Capture
             if (customFrameHold != null) { customFrameHold.Release(); UnityEngine.Object.Destroy(customFrameHold); }
             if (gameTarget != null) { gameTarget.Release(); UnityEngine.Object.Destroy(gameTarget); }
             if (target != null) { target.Release(); UnityEngine.Object.Destroy(target); }
+            if (pqTarget != null) { pqTarget.Release(); UnityEngine.Object.Destroy(pqTarget); }
+            if (pqMaterial != null) UnityEngine.Object.Destroy(pqMaterial);
         }
     }
 }

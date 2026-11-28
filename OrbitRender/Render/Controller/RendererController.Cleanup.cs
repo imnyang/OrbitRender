@@ -108,7 +108,6 @@ namespace OrbitRender.Render.Controller
         {
             TryCleanup(StopBackgroundFinish);
             var capturedAudio = audio != null;
-            useGUILayout = true;
             TryCleanup(() => replaySession?.End(State));
             replaySession = null;
             TryCleanup(TUFReplayRenderer.Replay.ReplayHitErrorMeter.Deactivate);

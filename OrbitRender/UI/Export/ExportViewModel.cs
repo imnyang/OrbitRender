@@ -24,13 +24,13 @@ namespace OrbitRender.UI.Export
     internal sealed class ExportQueueRow
     {
         public string id, caption, error, output;
-        public bool movable, removable, canOpen;
+        public bool canMoveUp, canMoveDown, removable, canOpen;
     }
 
     internal sealed class ExportView
     {
         public int tab, revision, focusSerial, focusCursor;
-        public string title, closeLabel, message, focusField, summary, selectionHint;
+        public string title, closeLabel, message, focusField, selectionHint;
         public string[] tabs;
         public string[] sectionLabels;
         public ExportControl[] controls, footer, actions;

@@ -88,6 +88,8 @@ namespace OrbitRender.Render.Jobs
                     compositionCodec == "prores_videotoolbox" ? "-allow_sw" : "-threads",
                     "0", "-pix_fmt", profile.PixelFormat };
             var composedPath = Path.ChangeExtension(output, ".composed" + profile.ContainerExtension);
+            if (profile.VideoCodec == VideoCodec.H265 && Encoders.FFmpegEncoder.UsesHevcSampleEntry(composedPath))
+                encoding = encoding.Concat(new[] { "-tag:v", "hvc1" }).ToArray();
             var plan = TUFReplayRenderer.Media.MediaCompositionPlan.Create(input, composedPath, profile.Width, profile.Height,
                 profile.VideoFps, capturedFrames * 1000000d / profile.VideoFps, timeline,
                 webcam, cameraPath, microphone, microphonePath, videoEncoding: encoding, captureGameAudio: hasGameAudio,

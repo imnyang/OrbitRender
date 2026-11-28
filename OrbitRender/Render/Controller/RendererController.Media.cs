@@ -428,7 +428,7 @@ namespace OrbitRender.Render.Controller
                 new RenderRecovery {
                     AudioOffset = selectionStartTileForRun.HasValue ? selectionStartFrameForRun / (double)profile.VideoFps : 0,
                     AudioDelay = ReplayAudioDelaySeconds,
-                    GainDb = audioGainDbForRun, Codec = profile.AudioCodec
+                    GainDb = audioGainDbForRun, Codec = profile.AudioCodec, Hevc = profile.VideoCodec == VideoCodec.H265
                 }.Save(OutputPath);
         }
 

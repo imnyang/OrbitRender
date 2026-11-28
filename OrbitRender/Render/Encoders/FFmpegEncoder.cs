@@ -12,7 +12,8 @@ namespace OrbitRender.Render.Encoders
     internal enum RawVideoPixelFormat
     {
         Rgba32,
-        Rgb24
+        Rgb24,
+        Rgba64Pq
     }
 
     internal sealed class FFmpegEncoder : IDisposable
@@ -42,6 +43,8 @@ namespace OrbitRender.Render.Encoders
         private Thread writer;
         private bool started;
         private readonly RawVideoPixelFormat rawPixelFormat;
+        internal bool IsHdr => rawPixelFormat == RawVideoPixelFormat.Rgba64Pq;
+        internal string RawInputFormat => IsHdr ? "rgba64le" : rawPixelFormat == RawVideoPixelFormat.Rgb24 ? "rgb24" : "rgba";
         private volatile Exception failure;
         private bool disposed;
         public long WrittenFrames => Interlocked.Read(ref written);
@@ -51,7 +54,7 @@ namespace OrbitRender.Render.Encoders
         public int BufferCapacity => work.BoundedCapacity;
         public long RepeatedFrames => Interlocked.Read(ref repeatedFrames);
         internal RawVideoPixelFormat RawPixelFormat => rawPixelFormat;
-        internal int BytesPerPixel => rawPixelFormat == RawVideoPixelFormat.Rgb24 ? 3 : 4;
+        internal int BytesPerPixel => IsHdr ? 8 : rawPixelFormat == RawVideoPixelFormat.Rgb24 ? 3 : 4;
         internal int FrameByteCount { get; }
         private long written;
         private long repeatedFrames;
@@ -122,6 +125,11 @@ namespace OrbitRender.Render.Encoders
             if (!Enum.IsDefined(typeof(RawVideoPixelFormat), rawPixelFormat))
                 rawPixelFormat = RawVideoPixelFormat.Rgba32;
             this.rawPixelFormat = rawPixelFormat;
+            if (IsHdr)
+            {
+                if (!IsHevcEncoder(codec)) throw new NotSupportedException("HDR test export requires a Main 10 H.265 encoder.");
+                pixelFormat = "yuv420p10le";
+            }
             bool isHardwareEncoder = VideoCodecCatalog.IsHardwareEncoder(codec);
             if (isProRes) pixelFormat = VideoCodecCatalog.PixelFormat(VideoCodec.ProRes,
                 VideoBitDepth.Ten, proResProfile, codec);
@@ -147,15 +155,21 @@ namespace OrbitRender.Render.Encoders
                     + (isVulkan ? " -init_hw_device vulkan=orbit_vulkan -filter_hw_device orbit_vulkan" : "")
                     + (isHardwareEncoder ? " -filter_threads " + HardwareFilterThreads : "")
                     + " -f rawvideo -pixel_format "
-                    + (rawPixelFormat == RawVideoPixelFormat.Rgb24 ? "rgb24" : "rgba") + " -video_size "
+                    + RawInputFormat + " -video_size "
                     + width + "x" + height + " -framerate " + fps + " -i pipe:0 -an -vf "
-                    + BuildVideoFilter(codec, pixelFormat) + " "
+                    + (IsHdr
+                        ? "vflip,scale=in_range=pc:out_range=tv:out_color_matrix=bt2020,format=yuv420p10le,setparams=range=limited:colorspace=bt2020nc:color_primaries=bt2020:color_trc=smpte2084"
+                            + (isVaapi ? ",format=p010le,hwupload" : "")
+                        : BuildVideoFilter(codec, pixelFormat)) + " "
                     + encoderOptions + " -pix_fmt " + (isVaapi ? "vaapi" : isVulkan ? "vulkan" : EncoderPixelFormat(codec, pixelFormat))
-                    + ColorMetadataOptions(fullRangeOutput)
+                    + (IsHdr
+                        ? " -color_range tv -colorspace bt2020nc -color_primaries bt2020 -color_trc smpte2084"
+                        : ColorMetadataOptions(fullRangeOutput))
                     // The raw-video demuxer supplies the same target time base
                     // used by the render clock, so the encoded stream inherits
                     // the requested constant frame rate without resampling.
                     + " -fps_mode cfr"
+                    + (IsHevcEncoder(codec) && UsesHevcSampleEntry(output) ? " -tag:v hvc1" : "")
                     + (fastStart ? ContainerOptions(output) : "") + " \"" + output + "\"",
                 UseShellExecute = false, CreateNoWindow = true,
                 RedirectStandardInput = true, RedirectStandardError = true
@@ -292,13 +306,13 @@ namespace OrbitRender.Render.Encoders
                 || string.Equals(pixelFormat, "gbrp10le", StringComparison.OrdinalIgnoreCase);
         }
 
-        /// <summary>
-        /// The -pix_fmt FFmpeg gets for <paramref name="pixelFormat"/>. VideoToolbox HEVC takes
-        /// 10-bit frames only as p010le; the same samples, packed differently.
-        /// </summary>
+        private static bool IsHevcEncoder(string codec) =>
+            string.Equals(codec, "libx265", StringComparison.OrdinalIgnoreCase)
+            || codec.StartsWith("hevc_", StringComparison.OrdinalIgnoreCase);
+
         internal static string EncoderPixelFormat(string codec, string pixelFormat)
-            => string.Equals(pixelFormat, "yuv420p10le", StringComparison.Ordinal)
-                && string.Equals(codec, "hevc_videotoolbox", StringComparison.OrdinalIgnoreCase) ? "p010le" : pixelFormat;
+            => pixelFormat == "yuv420p10le" && IsHevcEncoder(codec) && VideoCodecCatalog.IsHardwareEncoder(codec)
+                ? "p010le" : pixelFormat;
 
         internal static string ColorMetadataOptions(bool fullRange)
         {
@@ -339,8 +353,7 @@ namespace OrbitRender.Render.Encoders
             if (normalized.EndsWith("_vulkan", StringComparison.Ordinal))
                 return "-c:v " + normalized;
             var tenBitHevc = string.Equals(pixelFormat, "yuv420p10le", StringComparison.Ordinal)
-                && (normalized == "libx265" || normalized == "hevc_nvenc" || normalized == "hevc_qsv"
-                    || normalized == "hevc_amf" || normalized == "hevc_vaapi" || normalized == "hevc_videotoolbox");
+                && IsHevcEncoder(normalized);
             var profile = tenBitHevc ? " -profile:v main10" : string.Empty;
             // VideoToolbox has no presets. -allow_sw 0 refuses Apple's software encoder, so a
             // Mac without the hardware encoder fails the preflight instead of encoding slowly.
@@ -516,10 +529,17 @@ namespace OrbitRender.Render.Encoders
             }
         }
         private void AbortProcess() { try { if (!process.HasExited) process.Kill(); } catch (InvalidOperationException) { } }
-        internal static string ContainerOptions(string output)
+        internal static bool UsesHevcSampleEntry(string output)
+        {
+            var extension = Path.GetExtension(output);
+            return string.Equals(extension, ".mp4", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(extension, ".mov", StringComparison.OrdinalIgnoreCase);
+        }
+
+        internal static string ContainerOptions(string output, bool hevc = false)
         {
             var extension = Path.GetExtension(output).ToLowerInvariant();
-            return extension == ".mp4" || extension == ".mov" ? " -movflags +faststart"
+            return UsesHevcSampleEntry(output) ? (hevc ? " -tag:v hvc1" : "") + " -movflags +faststart"
                 : extension == ".webm" ? " -f webm" : string.Empty;
         }
         // audioOffsetSeconds skips the start of the WAV (selection renders).
@@ -527,7 +547,7 @@ namespace OrbitRender.Render.Encoders
         // frame, or earlier when negative (replay renders).
         public static void MuxAudio(string executable, string video, string audio, string output,
             double audioOffsetSeconds = 0.0, double audioGainDb = 0.0, AudioCodec audioCodec = AudioCodec.Auto,
-            double audioDelaySeconds = 0.0, CancellationToken cancellation = default)
+            double audioDelaySeconds = 0.0, CancellationToken cancellation = default, bool hevc = false)
         {
             if (double.IsNaN(audioGainDb) || double.IsInfinity(audioGainDb)
                 || audioGainDb < MinAudioGainDb
@@ -536,7 +556,7 @@ namespace OrbitRender.Render.Encoders
             if (double.IsNaN(audioDelaySeconds) || double.IsInfinity(audioDelaySeconds))
                 throw new ArgumentOutOfRangeException(nameof(audioDelaySeconds));
             audioCodec = AudioCodecCatalog.Resolve(audioCodec, Path.GetExtension(output));
-            var containerOptions = ContainerOptions(output);
+            var containerOptions = ContainerOptions(output, hevc);
             var culture = System.Globalization.CultureInfo.InvariantCulture;
             var audioSeek = audioOffsetSeconds > 0
                 ? "-ss " + audioOffsetSeconds.ToString("0.########", culture) + " "
@@ -565,7 +585,7 @@ namespace OrbitRender.Render.Encoders
             }
         }
         public static void MuxPreencodedAudio(string executable, string video, string audio, string output,
-            AudioCodec audioCodec = AudioCodec.Auto, CancellationToken cancellation = default)
+            AudioCodec audioCodec = AudioCodec.Auto, CancellationToken cancellation = default, bool hevc = false)
         {
             audioCodec = AudioCodecCatalog.Resolve(audioCodec, Path.GetExtension(output));
             // Both inputs already cover the render timeline. Audio packet
@@ -575,7 +595,7 @@ namespace OrbitRender.Render.Encoders
                 FileName = executable, UseShellExecute = false, CreateNoWindow = true,
                 RedirectStandardError = true, RedirectStandardOutput = true,
                 Arguments = "-hide_banner -loglevel error -nostdin -progress pipe:1 -nostats -n -i \"" + video + "\" -i \"" + audio
-                    + "\" -map 0:v:0 -map 1:a:0 -c:v copy -c:a copy" + ContainerOptions(output) + " \""
+                    + "\" -map 0:v:0 -map 1:a:0 -c:v copy -c:a copy" + ContainerOptions(output, hevc) + " \""
                     + output + "\""
             }})
             {

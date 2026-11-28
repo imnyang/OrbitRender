@@ -122,10 +122,9 @@ namespace OrbitRender.UI.Toolkit
     // the shapes stay crisp at any panel scale.
     internal static class UiIcons
     {
-        private static Texture2D down, right, check, play, pause, expand, collapse;
+        private static Texture2D down, check, play, pause, expand, collapse;
 
         internal static Texture2D Down => down != null ? down : (down = Draw(new[] { new Vector2(.2f, .38f), new Vector2(.5f, .66f), new Vector2(.8f, .38f) }, .1f));
-        internal static Texture2D Right => right != null ? right : (right = Draw(new[] { new Vector2(.38f, .2f), new Vector2(.66f, .5f), new Vector2(.38f, .8f) }, .1f));
         internal static Texture2D Check => check != null ? check : (check = Draw(new[] { new Vector2(.18f, .5f), new Vector2(.42f, .26f), new Vector2(.82f, .74f) }, .1f));
         internal static Texture2D Play => play != null ? play : (play = Fill(new[] { new Vector2(.28f, .14f), new Vector2(.28f, .86f), new Vector2(.84f, .5f) }));
         internal static Texture2D Pause => pause != null ? pause : (pause = Bars());
@@ -134,9 +133,9 @@ namespace OrbitRender.UI.Toolkit
 
         internal static void Dispose()
         {
-            foreach (var texture in new[] { down, right, check, play, pause, expand, collapse })
+            foreach (var texture in new[] { down, check, play, pause, expand, collapse })
                 if (texture != null) Object.Destroy(texture);
-            down = right = check = play = pause = expand = collapse = null;
+            down = check = play = pause = expand = collapse = null;
         }
 
         private const int Size = 64;

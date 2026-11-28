@@ -26,9 +26,15 @@ namespace OrbitRender.UI.Export
         private float nextEncoderRefresh;
         private bool redrawAfterModal;
         private Label tooltip;
+        private UiRoot queueUi;
+        private VisualElement queueWindow, queueToolbar, queueBody, queueFooter;
+        private Button queueClose;
+        private int queueRevision;
 
-        internal bool PointerOverSidebar => sidebar != null && root.panel != null
-            && sidebar.worldBound.Contains(RuntimePanelUtils.ScreenToPanel(root.panel,
+        internal bool PointerOverWindow => ContainsPointer(sidebar) || ContainsPointer(queueWindow);
+
+        private static bool ContainsPointer(VisualElement element) => element?.panel != null
+            && element.worldBound.Contains(RuntimePanelUtils.ScreenToPanel(element.panel,
                 new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y)));
 
         internal void Initialize(scnEditor editor, UiRoot ui)
@@ -76,7 +82,8 @@ namespace OrbitRender.UI.Export
             if (UiToolkit.Logo != null) header.Add(new Image { image = UiToolkit.Logo, scaleMode = ScaleMode.ScaleToFit }.With("logo"));
             header.Add(UiToolkit.Text("OrbitRender", "brand"));
 
-            var tabs = UiToolkit.Div("tabs"); card.Add(tabs);
+            var tabBar = UiToolkit.Div("tab-bar"); card.Add(tabBar);
+            var tabs = UiToolkit.Div("tabs"); tabBar.Add(tabs);
             for (var i = 0; i < view.tabs.Length; i++)
             {
                 var index = i;
@@ -101,8 +108,6 @@ namespace OrbitRender.UI.Export
                 { AddVolumeRow(section, control, Find(view.controls, "audio-preview")); continue; }
                 AddControl(section, control);
             }
-            foreach (var item in view.queue) DrawQueueItem(scroll, view, item);
-
             actionSignature = view.actions[0].action;
             if (view.tab == 0)
             {
@@ -111,7 +116,6 @@ namespace OrbitRender.UI.Export
                     if (control.kind == "note" || control.kind == "toggle") AddControl(output, control);
                 if (view.footer.Any(field => !string.IsNullOrEmpty(field.error)))
                     scroll.schedule.Execute(() => scroll.ScrollTo(output));
-                DrawOutputFooters(card, view);
             }
             DrawActionFooter(card, view);
             root.Add(UiToolkit.Div("viewport").WithPicking(PickingMode.Ignore));
@@ -124,37 +128,138 @@ namespace OrbitRender.UI.Export
         {
             var section = UiToolkit.Div("section"); parent.Add(section);
             if (collapsed.Contains(title)) section.AddToClassList("collapsed");
-            var header = UiToolkit.Div("section-header"); section.Add(header);
+            var header = new Button(() => {
+                if (section.ClassListContains("collapsed")) { section.RemoveFromClassList("collapsed"); collapsed.Remove(title); }
+                else { section.AddToClassList("collapsed"); collapsed.Add(title); }
+            }) { text = title };
+            header.AddToClassList("section-header");
+            section.Add(header);
             var chevron = UiToolkit.Div("section-chevron");
             chevron.style.backgroundImage = new StyleBackground(UiIcons.Down);
             chevron.pickingMode = PickingMode.Ignore;
             header.Add(chevron);
-            header.Add(UiToolkit.Text(title, "section-title").WithPicking(PickingMode.Ignore));
-            header.RegisterCallback<ClickEvent>(_ => {
-                if (section.ClassListContains("collapsed")) { section.RemoveFromClassList("collapsed"); collapsed.Remove(title); }
-                else { section.AddToClassList("collapsed"); collapsed.Add(title); }
-            });
             var content = UiToolkit.Div("section-content"); section.Add(content);
             return content;
+        }
+
+        private void OpenQueue()
+        {
+            if (queueUi != null) { queueClose.Focus(); return; }
+
+            queueUi = UiToolkit.Create("OrbitRender.RenderQueue", 32761);
+            queueWindow = UiToolkit.Div("queue-window");
+            queueUi.Root.Add(queueWindow);
+            var titleBar = UiToolkit.Div("queue-title-bar");
+            queueWindow.Add(titleBar);
+            var title = UiToolkit.Text(Localization.Get("export-tab-queue"), "queue-title");
+            titleBar.Add(title);
+            queueClose = UiToolkit.Button(Localization.Get("queue-close"), CloseQueue);
+            titleBar.Add(queueClose);
+            MakeQueueDraggable(title);
+
+            queueToolbar = UiToolkit.Div("queue-toolbar");
+            queueWindow.Add(queueToolbar);
+            var scroll = new ScrollView { horizontalScrollerVisibility = ScrollerVisibility.Hidden };
+            scroll.AddToClassList("queue-scroll");
+            queueWindow.Add(scroll);
+            queueBody = scroll.contentContainer;
+            queueFooter = UiToolkit.Div("queue-footer");
+            queueWindow.Add(queueFooter);
+            DrawQueue();
+        }
+
+        private void MakeQueueDraggable(VisualElement handle)
+        {
+            var offset = Vector2.zero;
+            handle.RegisterCallback<PointerDownEvent>(e => {
+                if (e.button != 0) return;
+                offset = queueUi.Root.WorldToLocal((Vector2)e.position) - queueWindow.layout.position;
+                handle.CapturePointer(e.pointerId);
+            });
+            handle.RegisterCallback<PointerMoveEvent>(e => {
+                if (!handle.HasPointerCapture(e.pointerId)) return;
+                var origin = queueUi.Root.WorldToLocal((Vector2)e.position) - offset;
+                var available = queueUi.Root.layout.size - queueWindow.layout.size;
+                queueWindow.style.right = StyleKeyword.Auto;
+                queueWindow.style.left = Mathf.Clamp(origin.x, 0, Mathf.Max(0, available.x));
+                queueWindow.style.top = Mathf.Clamp(origin.y, 0, Mathf.Max(0, available.y));
+            });
+            handle.RegisterCallback<PointerUpEvent>(e => {
+                if (handle.HasPointerCapture(e.pointerId)) handle.ReleasePointer(e.pointerId);
+            });
+        }
+
+        internal void CloseQueue()
+        {
+            var previous = queueUi;
+            queueUi = null;
+            queueWindow = queueToolbar = queueBody = queueFooter = null;
+            queueClose = null;
+            previous?.Destroy();
+        }
+
+        private void DrawQueue(ExportView view = null)
+        {
+            queueRevision = RendererController.Queue.Revision;
+            view = view ?? session.View(queueWindow: true);
+            queueToolbar.Clear();
+            queueBody.Clear();
+            queueFooter.Clear();
+            queueToolbar.Add(UiToolkit.Text(Find(view.controls, "queue-heading").label, "queue-count"));
+            var addActions = UiToolkit.Div("queue-actions");
+            queueToolbar.Add(addActions);
+            addActions.Add(QueueButton(Find(view.controls, ExportActions.QueueAddFull)));
+            addActions.Add(QueueButton(Find(view.controls, ExportActions.QueueAddSelection)));
+            if (!string.IsNullOrEmpty(view.message))
+                queueToolbar.Add(UiToolkit.Text(view.message, view.messageIsError ? "queue-error" : "note"));
+
+            var empty = Find(view.controls, "queue-empty");
+            if (empty != null) queueBody.Add(UiToolkit.Text(empty.label, "queue-empty"));
+            foreach (var item in view.queue) DrawQueueItem(queueBody, view, item);
+
+            var run = Find(view.controls, ExportActions.QueueStart) ?? Find(view.controls, ExportActions.QueuePause);
+            var runActions = UiToolkit.Div("queue-actions");
+            runActions.Add(QueueButton(Find(view.controls, ExportActions.QueueClear)));
+            runActions.Add(QueueButton(run));
+            queueFooter.Add(runActions);
+        }
+
+        private Button QueueButton(ExportControl control) => QueueButton(control.label, control.action, control.disabled);
+
+        private Button QueueButton(string label, string action, bool disabled = false, string id = null)
+        {
+            var button = UiToolkit.Button(label, () => {
+                session.Dispatch(JsonConvert.SerializeObject(new { action, id }));
+                if (pending != null) return;
+                var view = session.View(queueWindow: true);
+                if (view.messageIsError && (action == ExportActions.QueueAddFull || action == ExportActions.QueueAddSelection))
+                    Draw();
+                DrawQueue(view);
+            }, action == ExportActions.QueueStart);
+            button.SetEnabled(!disabled);
+            return button;
         }
 
         private void DrawQueueItem(VisualElement scroll, ExportView view, ExportQueueRow item)
         {
             var entry = UiToolkit.Div("queue-item"); scroll.Add(entry);
             entry.Add(UiToolkit.Text(item.caption, "queue-caption"));
-            if (!string.IsNullOrEmpty(item.error)) entry.Add(UiToolkit.Text(item.error, "error"));
+            if (!string.IsNullOrEmpty(item.error)) entry.Add(UiToolkit.Text(item.error, "queue-error"));
             var buttons = UiToolkit.Div("queue-actions"); entry.Add(buttons);
-            if (item.movable) { buttons.Add(ActionButton(view.queueLabels[0], ExportActions.QueueUp, false, item.id)); buttons.Add(ActionButton(view.queueLabels[1], ExportActions.QueueDown, false, item.id)); }
-            if (item.removable) buttons.Add(ActionButton(view.queueLabels[2], ExportActions.QueueRemove, false, item.id));
-            if (item.canOpen) buttons.Add(ActionButton(view.queueLabels[3], ExportActions.QueueOpen, false, item.id));
+            if (item.canMoveUp || item.canMoveDown)
+            {
+                buttons.Add(QueueButton(view.queueLabels[0], ExportActions.QueueUp, !item.canMoveUp, item.id));
+                buttons.Add(QueueButton(view.queueLabels[1], ExportActions.QueueDown, !item.canMoveDown, item.id));
+            }
+            if (item.removable) buttons.Add(QueueButton(view.queueLabels[2], ExportActions.QueueRemove, id: item.id));
+            if (item.canOpen) buttons.Add(QueueButton(view.queueLabels[3], ExportActions.QueueOpen, id: item.id));
         }
 
-        // Output folder and file name sit in their own footers, as in the design.
-        private void DrawOutputFooters(VisualElement card, ExportView view)
+        private void DrawOutputFooters(VisualElement footer, ExportView view)
         {
             var folder = Find(view.footer, "OutputDirectory"); var browse = Find(view.footer, "browse-output");
             var name = Find(view.footer, "FileNameFormat"); var container = Find(view.footer, "Container");
-            var first = Footer(card); var folderRow = FooterRow(first);
+            var folderRow = FooterRow(footer);
             if (folder != null)
             {
                 var field = UiToolkit.Div("footer-field");
@@ -164,28 +269,25 @@ namespace OrbitRender.UI.Export
                 folderRow.Add(field);
             }
             if (browse != null) folderRow.Add(ActionButton(browse.label, browse.action, browse.disabled).With("footer-button"));
-            AddError(first, folder);
-            var second = Footer(card); var nameRow = FooterRow(second);
+            AddError(footer, folder);
+            var nameRow = FooterRow(footer);
             if (name != null) nameRow.Add(BoundText(name, "footer-input"));
             if (container != null) nameRow.Add(SelectField(container).With("footer-select"));
-            AddError(second, name); AddError(second, container);
+            AddError(footer, name); AddError(footer, container);
         }
 
         private void DrawActionFooter(VisualElement card, ExportView view)
         {
             var footer = Footer(card);
+            if (view.tab == 0) DrawOutputFooters(footer, view);
             if (!view.messageIsError && !string.IsNullOrEmpty(view.message)) footer.Add(UiToolkit.Text(view.message, "message"));
             var top = FooterRow(footer);
-            for (var i = 0; i < 2 && i < view.actions.Length; i++)
-            {
-                var action = view.actions[i];
-                var button = ActionButton(action.label, action.action, action.disabled);
-                if (action.action.StartsWith("render-", StringComparison.Ordinal)) button.AddToClassList("primary");
-                top.Add(button);
-            }
+            var render = view.actions[0];
+            top.Add(ActionButton(render.label, render.action, render.disabled).With("primary"));
+            top.Add(UiToolkit.Button(Localization.Get("queue-open-window"), OpenQueue));
             var bottom = FooterRow(footer);
-            if (view.tab != 0 && view.actions.Length > 2)
-                bottom.Add(ActionButton(view.actions[2].label, view.actions[2].action, view.actions[2].disabled));
+            if (view.tab != 0)
+                bottom.Add(ActionButton(view.actions[1].label, view.actions[1].action, view.actions[1].disabled));
             bottom.Add(new Button(UiToolkitOverlay.Close) { text = view.closeLabel });
         }
 
@@ -276,14 +378,13 @@ namespace OrbitRender.UI.Export
         private void AddRadioRow(VisualElement parent, ExportControl control)
         {
             var row = LabeledRow(control.label, out var host);
-            host.AddToClassList("radio-group");
             foreach (var option in control.options)
             {
-                var choice = option; var radio = UiToolkit.Div("radio");
+                var choice = option;
+                var radio = UiToolkit.Button(choice.label,
+                    () => Send(new { action = ExportActions.Field, key = control.key, value = choice.id })).With("radio");
+                radio.SetEnabled(!control.disabled);
                 if (choice.id == Convert.ToString(control.value)) radio.AddToClassList("selected");
-                radio.Add(UiToolkit.Div("radio-dot").WithPicking(PickingMode.Ignore));
-                radio.Add(UiToolkit.Text(choice.label, "radio-label").WithPicking(PickingMode.Ignore));
-                radio.RegisterCallback<ClickEvent>(_ => { if (!control.disabled) Send(new { action = ExportActions.Field, key = control.key, value = choice.id }); });
                 host.Add(radio);
             }
             parent.Add(row);
@@ -325,6 +426,7 @@ namespace OrbitRender.UI.Export
             {
                 var field = new Toggle { text = control.label, value = Convert.ToBoolean(control.value), name = control.key };
                 field.AddToClassList("setting-toggle");
+                field.Q(className: "unity-toggle__checkmark")?.Add(UiToolkit.Div("setting-switch-thumb").WithPicking(PickingMode.Ignore));
                 field.RegisterValueChangedCallback(e => Send(new { action = ExportActions.Field, key = control.key, value = e.newValue }));
                 field.SetEnabled(!control.disabled);
                 parent.Add(field);
@@ -359,7 +461,8 @@ namespace OrbitRender.UI.Export
             if (key.StartsWith("Audio") || key == "CaptureAudio" || key.StartsWith("audio-")) return view.sectionLabels[2];
             if (key == "Width" || key == "Height" || key == "Fps" || key == "VideoFps" || key == "BitrateMbps" || key == "preset-output"
                 || key == "EncoderChoice" || key == "encoder-state" || key == "refresh-encoders" || key == "ProResProfile"
-                || key == "prores-profile-note" || key == "Encoding" || key == "BitDepth") return view.sectionLabels[1];
+                || key == "prores-profile-note" || key == "Encoding" || key == "BitDepth"
+                || key == "HdrTest" || key.StartsWith("hdr-test-")) return view.sectionLabels[1];
             if (key == "OutputDirectory" || key == "browse-output" || key == "output-folder-help" || key == "storage"
                 || key == "FileNameFormat" || key == "Container" || key == "filename-preview") return view.sectionLabels[3];
             if (key == "recover-audio") return view.sectionLabels[9];
@@ -399,9 +502,16 @@ namespace OrbitRender.UI.Export
         {
             if (!Main.Enabled || !Main.IsEditorOverlayScene) { UiToolkitOverlay.Close(); return; }
             if (pending != null) { var action = pending; pending = null; UiToolkitOverlay.Close(); action(); return; }
+            if (queueUi != null && queueRevision != RendererController.Queue.Revision) DrawQueue();
             // Let a modal or an open dropdown consume Escape instead of closing the whole window.
             if (ModalDialog.IsAnyOpen || ModalDialog.ClosedThisFrame) return;
             if (OrbitDropdown.EscapeHandled()) return;
+            if (queueUi != null && Input.GetKeyDown(KeyCode.Escape)
+                && (ContainsPointer(queueWindow) || queueUi.Root.focusController?.focusedElement != null))
+            {
+                CloseQueue();
+                return;
+            }
             if (redrawAfterModal) { redrawAfterModal = false; Draw(); }
             if (Time.unscaledTime >= nextEncoderRefresh)
             {
@@ -409,15 +519,17 @@ namespace OrbitRender.UI.Export
                 var view = session.View();
                 var encoder = view.controls.FirstOrDefault(c => c.key == "EncoderChoice");
                 var signature = encoder == null ? "" : string.Join("|", encoder.options.Select(o => o.id));
+                if (Find(view.controls, "hdr-test-note") != null) signature += "|hdrify-unavailable";
                 if (encoderSignature != signature || actionSignature != view.actions[0].action)
                 {
                     encoderSignature = signature; Draw();
+                    if (queueUi != null) DrawQueue();
                 }
             }
             if (Time.frameCount > openedFrame && (Input.GetKeyDown(KeyCode.Escape) || Main.Settings.IsExportHotkeyDown()))
                 UiToolkitOverlay.Close();
         }
 
-        private void OnDestroy() { session?.Dispose(); }
+        private void OnDestroy() { CloseQueue(); session?.Dispose(); }
     }
 }

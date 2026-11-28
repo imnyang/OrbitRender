@@ -41,6 +41,7 @@ namespace OrbitRender.Render.Controller
         public string FileNameFormat;
         public VideoCodec? VideoCodec;
         public VideoBitDepth? BitDepth;
+        internal bool HdrTest;
         public ProResProfile? ProResProfile;
         public bool? OpenOutputFolder;
         public int? SelectionStartTile;

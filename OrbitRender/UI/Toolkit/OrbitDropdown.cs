@@ -28,7 +28,6 @@ namespace OrbitRender.UI.Toolkit
             if (open != null && Input.GetKeyDown(KeyCode.Escape)) { open.Close(); return true; }
             return closedFrame == Time.frameCount;
         }
-        internal static bool IsOpen => open != null;
 
         private readonly List<Item> items;
         private readonly Label caption = new Label();

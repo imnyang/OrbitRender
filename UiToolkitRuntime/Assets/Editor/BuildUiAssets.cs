@@ -1,23 +1,16 @@
 using System;
 using System.IO;
 using UnityEditor;
-using UnityEngine;
 using UnityEngine.UIElements;
 
 public static class BuildUiAssets
 {
     public static void Build()
     {
-        var theme = AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>("Assets/Default.tss");
-        if (theme == null) throw new InvalidOperationException("The Unity default runtime theme was not imported.");
-        AssetDatabase.DeleteAsset("Assets/OrbitPanel.asset");
-        var panel = ScriptableObject.CreateInstance<PanelSettings>();
-        panel.themeStyleSheet = theme;
-        panel.scaleMode = PanelScaleMode.ScaleWithScreenSize;
-        panel.referenceResolution = new Vector2Int(1920, 1080);
-        panel.sortingOrder = 32760;
-        AssetDatabase.CreateAsset(panel, "Assets/OrbitPanel.asset");
-        AssetDatabase.SaveAssets();
+        const string panelPath = "Assets/OrbitPanel.asset";
+        var panel = AssetDatabase.LoadAssetAtPath<PanelSettings>(panelPath);
+        if (panel == null || panel.themeStyleSheet == null)
+            throw new InvalidOperationException("The UI Toolkit panel or its runtime theme could not be loaded.");
 
         var output = Environment.GetEnvironmentVariable("ORBIT_UI_TOOLKIT_ASSET_OUTPUT");
         if (string.IsNullOrEmpty(output)) throw new InvalidOperationException("Missing UI Toolkit asset output directory.");
@@ -30,7 +23,7 @@ public static class BuildUiAssets
             var folder = Path.Combine(output, names[i]);
             Directory.CreateDirectory(folder);
             var manifest = BuildPipeline.BuildAssetBundles(folder, new[] {
-                new AssetBundleBuild { assetBundleName = "ui.bundle", assetNames = new[] { "Assets/OrbitPanel.asset", "Assets/Overlay.uss", "Assets/Logo.png", "Assets/Folder.png" } }
+                new AssetBundleBuild { assetBundleName = "ui.bundle", assetNames = new[] { panelPath, "Assets/Overlay.uss", "Assets/Logo.png", "Assets/Folder.png" } }
             }, BuildAssetBundleOptions.ChunkBasedCompression, targets[i]);
             if (manifest == null) throw new InvalidOperationException("UI Toolkit asset bundle failed: " + names[i]);
         }

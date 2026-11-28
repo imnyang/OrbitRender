@@ -42,7 +42,6 @@
  <Content Include="Info.json"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
  <Content Include="LICENSE.md"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
  <EmbeddedResource Include="Core/Localization/*.ftl" />
- <EmbeddedResource Include="../UiToolkitRuntime/Assets/Logo.png"><LogicalName>OrbitRender.Logo.png</LogicalName></EmbeddedResource>
  </ItemGroup>
  <Import Project="$(MSBuildToolsPath)/Microsoft.CSharp.targets"/>
  <Target Name="PrepareUiToolkitDistribution">

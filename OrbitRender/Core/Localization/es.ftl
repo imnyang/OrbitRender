@@ -241,6 +241,8 @@ recovery-select = Selecciona un archivo .recovery.json
 export-tab-queue = Cola
 queue-add = Añadir a la cola
 queue-add-full = Añadir renderizado completo
+queue-open-window = Abrir cola
+queue-close = Cerrar
 queue-add-selection = Añadir selección
 queue-heading = Cola de renderizado · {0} en espera
 queue-help = Pon en cola ajustes distintos para el mapa abierto actualmente. Los ajustes y la carpeta de salida se guardan al añadirlos. Un fallo o una cancelación pausa los trabajos restantes. La lista dura esta sesión de juego.
@@ -310,3 +312,7 @@ export-err-queue-changed = La lista de trabajos ha cambiado.
 export-planet-override = Anular colores de planetas al renderizar
 export-planet-fire = Planeta de fuego
 export-planet-ice = Planeta de hielo
+
+hdr-test = Exportación de prueba HDR
+hdr-test-requires-hdrify = Instala una versión de HDRify con el paquete de sombreadores para esta plataforma.
+hdr-test-encoder = H.265 Main 10 · PQ

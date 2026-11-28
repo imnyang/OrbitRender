@@ -241,6 +241,8 @@ recovery-select = .recovery.json 복구 파일 선택
 export-tab-queue = 작업 목록
 queue-add = 목록에 추가
 queue-add-full = 전체 렌더 추가
+queue-open-window = 대기열 열기
+queue-close = 닫기
 queue-add-selection = 선택 구간 추가
 queue-heading = 렌더 작업 목록 · {0}개 대기
 queue-help = 현재 맵을 서로 다른 설정으로 순차 출력합니다. 추가 시 설정과 출력 폴더를 고정합니다. 실패·취소 시 남은 작업을 보존하고 멈춥니다. 목록은 이번 게임 실행 동안 유지됩니다.
@@ -310,3 +312,7 @@ export-err-queue-changed = 작업 목록이 변경되었습니다.
 export-planet-override = 렌더용 행성 색상 지정
 export-planet-fire = 불 행성
 export-planet-ice = 얼음 행성
+
+hdr-test = HDR 테스트 내보내기
+hdr-test-requires-hdrify = 이 플랫폼용 셰이더 번들이 포함된 HDRify를 설치하세요.
+hdr-test-encoder = H.265 Main 10 · PQ

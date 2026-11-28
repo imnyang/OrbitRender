@@ -24,7 +24,6 @@ namespace OrbitRender.UI.Screens
         private static Label state, title, detail, percent, frames, speed, eta, hint, path, elapsedLabel, downloadSize;
         private static int mode;
         private static RenderState builtRenderState;
-        private static bool builtShowProgress;
 
         internal static void Sync(RendererController renderer)
         {
@@ -39,7 +38,7 @@ namespace OrbitRender.UI.Screens
                 : renderer.Busy ? 3 : 0;
             if (nextMode == 0) { Hide(); return; }
             if (ui == null || mode != nextMode
-                || (nextMode == 3 && (builtRenderState != renderer.State || builtShowProgress != HasProgress(renderer))))
+                || (nextMode == 3 && builtRenderState != renderer.State))
                 Build(nextMode, renderer);
             if (nextMode == 1) UpdateFfmpeg();
             else if (nextMode == 3) UpdateRender(renderer);
@@ -63,7 +62,6 @@ namespace OrbitRender.UI.Screens
             Dispose();
             mode = nextMode;
             builtRenderState = renderer.State;
-            builtShowProgress = HasProgress(renderer);
             ui = UiToolkit.Create("OrbitRender.RendererWindow", Order);
             if (nextMode == 4)
             {
@@ -108,7 +106,11 @@ namespace OrbitRender.UI.Screens
             return progressTrack;
         }
 
-        private static void SetProgress(float value) => progressFill.style.width = Length.Percent(Mathf.Clamp01(value) * 100f);
+        private static void SetProgress(float value)
+        {
+            var width = new StyleLength(Length.Percent(Mathf.Clamp01(value) * 100f));
+            if (progressFill.style.width != width) progressFill.style.width = width;
+        }
 
         private static VisualElement Metric(string label)
         {
@@ -189,18 +191,22 @@ namespace OrbitRender.UI.Screens
         private static bool HasProgress(RendererController renderer) => renderer.TotalFrames > 0
             && (renderer.State == RenderState.Rendering || renderer.State == RenderState.Finishing);
 
-        private static void Show(VisualElement element, bool visible) =>
-            element.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
+        private static void Show(VisualElement element, bool visible)
+        {
+            var display = new StyleEnum<DisplayStyle>(visible ? DisplayStyle.Flex : DisplayStyle.None);
+            if (element.style.display != display) element.style.display = display;
+        }
 
         private static void UpdateRender(RendererController renderer)
         {
-            ui.Root.style.display = DisplayStyle.Flex;
+            Show(ui.Root, true);
             Show(backdrop, renderer.Busy);
             var previewVisible = renderer.State == RenderState.Rendering && renderer.ShowPreviewForRun
                 && renderer.RenderPreviewTexture != null;
             Show(preview, previewVisible);
             if (previewVisible && preview.image != renderer.RenderPreviewTexture) preview.image = renderer.RenderPreviewTexture;
-            var cardVisible = renderer.ToastVisible || renderer.EncoderFallbackPending;
+            var cardVisible = renderer.State == RenderState.Rendering || renderer.State == RenderState.Finishing
+                || renderer.ToastVisible || renderer.EncoderFallbackPending;
             Show(card, cardVisible);
             if (!cardVisible) return;
             if (pauseQueue != null)

@@ -241,6 +241,8 @@ recovery-select = Select a .recovery.json file
 export-tab-queue = Queue
 queue-add = Add to queue
 queue-add-full = Add full render
+queue-open-window = Open queue
+queue-close = Close
 queue-add-selection = Add selection
 queue-heading = Render queue · {0} waiting
 queue-help = Queue different settings for the currently open map. Settings and output folder are captured when added. Failure or cancellation pauses the remaining jobs. The list lasts for this game session.
@@ -310,3 +312,7 @@ export-err-queue-changed = The job list has changed.
 export-planet-override = Override planet colors for render
 export-planet-fire = Fire planet
 export-planet-ice = Ice planet
+
+hdr-test = HDR test export
+hdr-test-requires-hdrify = Install an HDRify release with the shader bundle for this platform.
+hdr-test-encoder = H.265 Main 10 · PQ

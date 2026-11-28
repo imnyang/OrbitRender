@@ -17,6 +17,7 @@ namespace OrbitRender.Render.Recovery
         public double AudioDelay;
         public float GainDb;
         public AudioCodec Codec;
+        public bool Hevc;
         internal const string Suffix = ".recovery.json";
 
         internal static string VideoPath(string output) => Path.ChangeExtension(output, ".partial" + Path.GetExtension(output));
@@ -50,7 +51,7 @@ namespace OrbitRender.Render.Recovery
                 var needed = checked(new FileInfo(VideoPath(output)).Length + 256L * 1024 * 1024);
                 if (available.HasValue && available.Value < needed) throw new IOException("Insufficient disk space for recovery.");
                 FFmpegEncoder.MuxAudio(executable, VideoPath(output), AudioPath(output), mux,
-                    recovery.AudioOffset, recovery.GainDb, recovery.Codec, recovery.AudioDelay);
+                    recovery.AudioOffset, recovery.GainDb, recovery.Codec, recovery.AudioDelay, hevc: recovery.Hevc);
                 File.Move(mux, output);
             }
             finally { DeleteTemporary(mux); }

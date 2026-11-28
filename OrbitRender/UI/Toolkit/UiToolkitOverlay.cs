@@ -1,10 +1,4 @@
 using System;
-using System.Collections.Generic;
-using System.Globalization;
-using System.Linq;
-using Newtonsoft.Json;
-using UnityEngine;
-using UnityEngine.UIElements;
 using OrbitRender.UI.Export;
 using OrbitRender.UI.Modals;
 
@@ -15,7 +9,7 @@ namespace OrbitRender.UI.Toolkit
         private static ExportToolkitHost current;
         internal static bool IsOpen => current != null;
         internal static bool BlocksInput => IsOpen;
-        internal static bool BlocksPointer => current != null && current.PointerOverSidebar;
+        internal static bool BlocksPointer => current != null && current.PointerOverWindow;
 
         internal static bool TryOpen(scnEditor editor)
         {
@@ -44,7 +38,11 @@ namespace OrbitRender.UI.Toolkit
         {
             var previous = current;
             current = null;
-            if (previous != null) previous.Ui.Destroy();
+            if (previous != null)
+            {
+                previous.CloseQueue();
+                previous.Ui.Destroy();
+            }
         }
 
         internal static void Dispose() { Close(); UiToolkit.Dispose(); }
