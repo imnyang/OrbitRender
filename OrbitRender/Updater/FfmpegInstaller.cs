@@ -16,6 +16,11 @@ namespace OrbitRender
     // receipt, lock file and executable layout.
     internal static class FfmpegInstaller
     {
+        // Month-end BtbN builds are retained for two years (update before 2028-10).
+        private const string BtbnRelease =
+            "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-10-31-12-59/";
+        private const string BtbnVersion = "n9.0.2-39-g7adfbe40dc";
+        private const int MaximumChecksumBytes = 64 * 1024;
         private const long MaximumDownloadBytes = 256L * 1024L * 1024L;
         private const int NotStarted = 0;
         private const int Downloading = 1;
@@ -563,8 +568,8 @@ namespace OrbitRender
             var platform = UnityEngine.Application.platform;
             if (platform == UnityEngine.RuntimePlatform.WindowsPlayer || platform == UnityEngine.RuntimePlatform.WindowsEditor)
                 return new PlatformSpec("windows-x64", "ffmpeg.exe",
-                    "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip", false,
-                    "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip.sha256");
+                    BtbnRelease + "ffmpeg-" + BtbnVersion + "-win64-gpl-9.0.zip", false,
+                    BtbnRelease + "checksums.sha256");
             if (platform == UnityEngine.RuntimePlatform.OSXPlayer || platform == UnityEngine.RuntimePlatform.OSXEditor)
             {
                 if (IsAppleSilicon())
@@ -574,7 +579,8 @@ namespace OrbitRender
             }
             if (platform == UnityEngine.RuntimePlatform.LinuxPlayer || platform == UnityEngine.RuntimePlatform.LinuxEditor)
                 return new PlatformSpec("linux-x64", "ffmpeg",
-                    "https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz", true);
+                    BtbnRelease + "ffmpeg-" + BtbnVersion + "-linux64-gpl-9.0.tar.xz", true,
+                    BtbnRelease + "checksums.sha256");
             throw new PlatformNotSupportedException("This platform is not supported by the automatic FFmpeg installer.");
         }
 
@@ -935,11 +941,7 @@ namespace OrbitRender
             string expected = null;
             if (!string.IsNullOrEmpty(spec.ChecksumUrl))
             {
-                var checksum = DownloadText(spec.ChecksumUrl);
-                var fields = checksum.Trim().Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-                expected = fields.Length > 0 ? fields[0] : string.Empty;
-                if (!FfmpegInstallContract.IsSha256(expected))
-                    throw new InvalidDataException("The FFmpeg provider returned an invalid checksum.");
+                expected = ParseChecksum(DownloadText(spec.ChecksumUrl), spec.Url);
             }
 
             Directory.CreateDirectory(Path.GetDirectoryName(destination));
@@ -979,6 +981,26 @@ namespace OrbitRender
                 throw new InvalidDataException("The FFmpeg download did not match the provider's checksum.");
         }
 
+        private static string ParseChecksum(string manifest, string url)
+        {
+            var filename = Uri.UnescapeDataString(Path.GetFileName(new Uri(url).AbsolutePath));
+            using (var reader = new StringReader(manifest))
+            {
+                string line;
+                while ((line = reader.ReadLine()) != null)
+                {
+                    var fields = line.Trim().Split(new[] { ' ', '\t' }, 2,
+                        StringSplitOptions.RemoveEmptyEntries);
+                    if (fields.Length != 2) continue;
+                    var name = fields[1].TrimStart(' ', '\t', '*');
+                    if (!string.Equals(name, filename, StringComparison.Ordinal)) continue;
+                    if (FfmpegInstallContract.IsSha256(fields[0])) return fields[0];
+                    throw new InvalidDataException("The FFmpeg provider returned an invalid checksum for " + filename + ".");
+                }
+            }
+            throw new InvalidDataException("No checksum found for " + filename + ".");
+        }
+
         private static string DownloadText(string url)
         {
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
@@ -1001,7 +1023,7 @@ namespace OrbitRender
                 while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
                 {
                     total += read;
-                    if (total > 4096) throw new InvalidDataException("The FFmpeg checksum response is too large.");
+                    if (total > MaximumChecksumBytes) throw new InvalidDataException("The FFmpeg checksum response is too large.");
                     output.Write(buffer, 0, read);
                 }
                 return Encoding.UTF8.GetString(output.ToArray());
