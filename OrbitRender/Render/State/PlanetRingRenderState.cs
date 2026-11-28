@@ -192,8 +192,10 @@ namespace OrbitRender.Render.State
             {
                 RefreshPlanets();
                 refreshFrame = Time.frameCount + 15;
+                // Walking every planet's ring members is only needed when the
+                // planet set may have changed.
+                CaptureCurrentRings();
             }
-            CaptureCurrentRings();
 
             // Set the scrRing color first; its setter updates the underlying
             // LineRenderer, then force the renderer and line colors as a final
@@ -217,11 +219,17 @@ namespace OrbitRender.Render.State
                 if (renderer != null && renderer.enabled) renderer.enabled = false;
                 if (!snapshot.HasLineColors || snapshot.Line == null) continue;
                 var start = snapshot.Line.startColor;
-                start.a = 0f;
-                snapshot.Line.startColor = start;
+                if (start.a != 0f)
+                {
+                    start.a = 0f;
+                    snapshot.Line.startColor = start;
+                }
                 var end = snapshot.Line.endColor;
-                end.a = 0f;
-                snapshot.Line.endColor = end;
+                if (end.a != 0f)
+                {
+                    end.a = 0f;
+                    snapshot.Line.endColor = end;
+                }
             }
         }
 
