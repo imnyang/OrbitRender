@@ -98,6 +98,7 @@ namespace OrbitRender.Render.Controller
             showPreviewForRun = requestOptions?.ShowRenderPreview ?? settings.ShowRenderPreview;
             bufferPolicyForRun = requestOptions?.BufferPolicy ?? FrameBufferPolicy.Balanced;
             var rpcOptions = activeRpcJob != null ? activeRpcJob.Options : null;
+            RandomSeedForRun = requestOptions?.RandomSeed ?? rpcOptions?.RandomSeed;
             bgaModeForRun = requestOptions?.BgaMode ?? rpcOptions?.BgaMode ?? settings.BgaMode;
             showPlanetRingsForRun = requestOptions?.ShowPlanetRings ?? rpcOptions?.ShowPlanetRings
                 ?? settings.ShowPlanetRings;

@@ -106,6 +106,7 @@ namespace OrbitRender.Render.Controller
         }
         private void Cleanup()
         {
+            TryCleanup(StopBackgroundFinish);
             var capturedAudio = audio != null;
             useGUILayout = true;
             TryCleanup(() => replaySession?.End(State));
@@ -128,6 +129,10 @@ namespace OrbitRender.Render.Controller
             // Song-only cleanup leaves scheduled map effects playing aloud.
             if (restore != null) TryCleanup(StopRenderAudioPlayback);
             TryCleanup(RenderTimingPatches.Remove);
+            if (previousRandomState.HasValue)
+                TryCleanup(() => UnityEngine.Random.state = previousRandomState.Value);
+            previousRandomState = null;
+            RandomSeedForRun = null;
             TryCleanup(RestoreInputOffsetAfterRender);
             renderTimer.Stop();
             TryCleanup(() => capture?.Dispose()); capture = null;

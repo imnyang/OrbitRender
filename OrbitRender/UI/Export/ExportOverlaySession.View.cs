@@ -129,6 +129,7 @@ namespace OrbitRender.UI.Export
         private void GameControls(List<ExportControl> fields)
         {
             fields.Add(Text("EndDelaySeconds", L("end-delay-seconds")));
+            fields.Add(Text("RandomSeed", L("render-random-seed")));
             fields.Add(new ExportControl { key="OverridePlanetColors", kind="toggle", label=L("export-planet-override"), value=overridePlanetColors });
             if (overridePlanetColors) {
                 var colors = Enum.GetValues(typeof(PlanetColorPreset)).Cast<PlanetColorPreset>()
@@ -230,6 +231,7 @@ namespace OrbitRender.UI.Export
             {
                 case "width": return "Width"; case "height": return "Height"; case "bitrate": return "BitrateMbps";
                 case "ingame-fps": return "Fps"; case "video-fps": return "VideoFps";
+                case "render-random-seed": return "RandomSeed";
                 case "end-delay-seconds": return "EndDelaySeconds"; case "output-format": return "Container";
                 default: return key;
             }

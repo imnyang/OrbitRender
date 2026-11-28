@@ -346,7 +346,11 @@ namespace OrbitRender.Render.Controller
             else if (State == RenderState.AwaitingConfirmation) job.SetState(RpcJobState.AwaitingConfirmation, EncoderFallbackReason);
             else if (State == RenderState.Preparing) job.SetState(RpcJobState.Preparing);
             else if (State == RenderState.Rendering) job.SetState(RpcJobState.Rendering);
-            else if (State == RenderState.Finishing) job.SetState(RpcJobState.Finishing);
+            else if (State == RenderState.Finishing)
+            {
+                job.SetState(RpcJobState.Finishing);
+                job.SetFinishing(FinishingStageName, FinishingProgress);
+            }
             else if (State == RenderState.Completed)
             {
                 job.SetState(RpcJobState.Completed);

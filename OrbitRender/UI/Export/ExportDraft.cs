@@ -19,6 +19,7 @@ namespace OrbitRender.UI.Export
         {
             var draft = new ExportDraft { Values = UserRenderPreset.Capture("", settings), Preset = settings.Preset };
             draft.SyncText();
+            draft.Text["RandomSeed"] = string.Empty;
             return draft;
         }
 
@@ -48,6 +49,9 @@ namespace OrbitRender.UI.Export
         {
             var errors = ExportValidation.Check(true, Text["Width"], Text["Height"],
                 EffectiveBitrate, Text["Fps"], Text["VideoFps"], Text["EndDelaySeconds"]);
+            if (!string.IsNullOrWhiteSpace(Text["RandomSeed"])
+                && !int.TryParse(Text["RandomSeed"], NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
+                errors.Add(new ExportFieldError("render-random-seed", "invalid-render-random-seed", -1));
             var compatibility = ExportValidation.ContainerError(Values.Codec, Values.Container);
             if (compatibility != null) errors.Add(new ExportFieldError("output-format", compatibility, -1));
             if (Values.CaptureAudio && (!Float(Text["AudioGainDb"], out var gain) || gain < RendererSettings.MinAudioGainDb || gain > RendererSettings.MaxAudioGainDb))
@@ -74,6 +78,8 @@ namespace OrbitRender.UI.Export
                 ProResProfile = v.ProResProfile, Container = v.Container, FileNameFormat = v.FileNameFormat,
                 OpenOutputFolder = v.OpenOutputFolder, TargetFps = int.Parse(Text["Fps"]), VideoFps = int.Parse(Text["VideoFps"])
             };
+            if (int.TryParse(Text["RandomSeed"], NumberStyles.Integer, CultureInfo.InvariantCulture, out var seed))
+                options.RandomSeed = seed;
             options.Width = int.Parse(Text["Width"]); options.Height = int.Parse(Text["Height"]);
             options.BitrateMbps = int.Parse(EffectiveBitrate);
             return options;

@@ -27,6 +27,70 @@ namespace OrbitRender.Render.Controller
 {
     public sealed partial class RendererController
     {
+        internal int? RandomSeedForRun { get; private set; }
+        private UnityEngine.Random.State? previousRandomState;
+
+        // While the background finish runs, the game draws its progress at this rate.
+        private const int FinishFrameRate = 30;
+        private const float FinishPollSeconds = 0.1f;
+        private BackgroundFinish backgroundFinish;
+
+        /// <summary>How far the background finish's current stage is, 0 to 1; null when it cannot tell.</summary>
+        internal double? FinishingProgress => backgroundFinish?.Progress;
+
+        /// <summary>The background finish's stage for RPC clients, or null outside it.</summary>
+        internal string FinishingStageName
+        {
+            get
+            {
+                var finish = backgroundFinish;
+                if (finish == null) return null;
+                switch (finish.Stage)
+                {
+                    case FinishStage.Encoding: return "encoding";
+                    case FinishStage.Audio: return "audio";
+                    case FinishStage.Overlays: return "overlays";
+                    default: return "composing";
+                }
+            }
+        }
+
+        private void ShowFinishProgress()
+        {
+            var finish = backgroundFinish;
+            if (finish == null) return;
+            var progress = finish.Progress;
+            switch (finish.Stage)
+            {
+                case FinishStage.Encoding: Message = Localization.Format("finalizing-container", profile.ContainerExtension.TrimStart('.').ToUpperInvariant()); break;
+                case FinishStage.Audio: Message = Localization.Get("finishing-audio"); break;
+                case FinishStage.Overlays: Message = Localization.Get("finishing-overlays"); break;
+                default: Message = Localization.Get("finishing-composing"); break;
+            }
+            ProgressPercentText = progress.HasValue
+                ? Localization.FormatWithCurrentCulture("progress-percent", progress.Value * 100.0)
+                : string.Empty;
+            // The render's ETA ended with the last frame; the finish has no estimate, only its time so far.
+            EtaText = Localization.FormatWithCurrentCulture("finishing-elapsed", FormatDuration(finish.ElapsedSeconds));
+            // Keeps the progress window up; ShowToast would also post a game notification.
+            ToastText = Message;
+            toastUntil = Time.unscaledTime + 1.0f;
+        }
+
+        private void StopBackgroundFinish()
+        {
+            var finish = backgroundFinish;
+            backgroundFinish = null;
+            if (finish == null || finish.IsCompleted) return;
+            finish.Cancel();
+            // Encoder and WAV resources are disposed below. Wait for the worker
+            // to release them before cleanup touches them.
+            if (!finish.Wait(3000) && (finish.Stage == FinishStage.Encoding || finish.Stage == FinishStage.Audio))
+                finish.Wait(System.Threading.Timeout.Infinite);
+            if (!finish.IsCompleted)
+                Main.Entry.Logger.Log("[Render] The cancelled finish is still waiting for the host's videos; it stops when they return.");
+        }
+
         private IEnumerator GuardedRun()
         {
             var run = Run();
@@ -90,7 +154,13 @@ namespace OrbitRender.Render.Controller
             // Replay overlays, JRP included, belong to the replay host.
             jrpRenderGuard = replayRequest != null ? null : JrpRenderGuard.Begin();
             diagnosticStage = "installing deterministic timing patches";
-            RenderTimingPatches.Apply();
+            RenderTimingPatches.Apply(RandomSeedForRun.HasValue);
+            if (RandomSeedForRun.HasValue)
+            {
+                previousRandomState = UnityEngine.Random.state;
+                UnityEngine.Random.InitState(RandomSeedForRun.Value);
+                Main.Entry.Logger.Log("[Render] Random seed: " + RandomSeedForRun.Value);
+            }
             diagnosticStage = "validating level and selection";
             editor = ADOBase.editor;
             level = editor != null ? editor.customLevel : ADOBase.customLevel;
@@ -219,6 +289,7 @@ namespace OrbitRender.Render.Controller
             ADOBase.conductor.dspTime = Clock.DspTime;
             ADOBase.conductor.songposition_minusi = Clock.SongPosition(ADOBase.conductor.dspTimeSong,
                 ADOBase.conductor.song.pitch, ADOBase.conductor.addoffset, replayDriver != null ? scrConductor.calibration_i : 0.0);
+            if (RandomSeedForRun.HasValue) UnityEngine.Random.InitState(RandomSeedForRun.Value);
             PrepareRenderCamera();
             // Camera Filter Pack components keep their private animation clock
             // while the level is reset. Start every export from the same phase
@@ -419,56 +490,99 @@ namespace OrbitRender.Render.Controller
             try
             {
                 capture.Drain(true);
-                // No Unity yields during finalization; gameplay must not progress further.
-                if (audio != null) audio.Complete(timelineFramesForRun, profile.VideoFps);
+                var finishingAudio = audio;
+                var finishingEncoder = encoder;
+                var hasAudio = finishingAudio != null;
+                if (hasAudio) finishingAudio.Complete(timelineFramesForRun, profile.VideoFps);
                 StopRenderAudioPlayback();
-                encoder.Finish(CapturedFrames);
-                if (audio != null)
+                finishingAudio?.StopCapture();
+                // Capture the finish inputs before starting the worker. Cleanup
+                // clears the controller fields when the render is cancelled.
+                var publisher = new ReplayVideoPublisher(FFmpegPath, replayRequest, replayDriver, profile, ReplayAudioDelaySeconds);
+                var ffmpeg = FFmpegPath;
+                var partial = partialPath;
+                var wav = audioPath;
+                var encodedAudio = audioEncodedPath;
+                var muxed = muxPath;
+                var output = OutputPath;
+                var frames = CapturedFrames;
+                var audioCodec = profile.AudioCodec;
+                var gainDb = audioGainDbForRun;
+                var audioDelay = ReplayAudioDelaySeconds;
+                var audioOffset = selectionStartTileForRun.HasValue
+                    ? selectionStartFrameForRun / (double)profile.VideoFps : 0.0;
+                backgroundFinish = BackgroundFinish.Start(finish =>
                 {
-                    // The video and WAV are complete. Preserve them if any later
-                    // mux/publish operation fails, including after restarting the game.
-                    preserveRecovery = true;
-
-                    var preencodedAudio = audio.FinishConcurrentEncoding();
-                    if (audio.ConcurrentWriteSeconds > 0)
-                        Main.Entry.Logger.Log(string.Format("[Render] Concurrent audio: pipe writes={0:F2}s, finish wait={1:F2}s, ready={2}.",
-                            audio.ConcurrentWriteSeconds, audio.ConcurrentFinishSeconds, preencodedAudio));
-                    audio.Dispose();
-                    if (preencodedAudio)
+                    finish.Token.ThrowIfCancellationRequested();
+                    finishingEncoder.Finish(frames, finish.Token);
+                    if (!hasAudio)
                     {
-                        Main.Entry.Logger.Log("[Render] Muxing concurrently encoded " + profile.AudioCodec + " audio (gain="
-                            + audioGainDbForRun.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)
-                            + " dB).");
-                        try { FFmpegEncoder.MuxPreencodedAudio(FFmpegPath, partialPath, audioEncodedPath, muxPath, profile.AudioCodec); }
+                        publisher.Publish(partial, output, frames, false, finish);
+                        return;
+                    }
+                    finishingAudio.FinishWav();
+                    preserveRecovery = true;
+                    Main.Entry.Logger.Log(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                        "[Render] WAV: writes={0:F3}s, queue wait={1:F3}s.",
+                        finishingAudio.WavWriteSeconds, finishingAudio.WavQueueWaitSeconds));
+                    preserveRecovery = true;
+                    finish.Token.ThrowIfCancellationRequested();
+                    var preencoded = finishingAudio.FinishConcurrentEncoding(finish.Token);
+                    Main.Entry.Logger.Log(string.Format("[Render] Concurrent audio: pipe writes={0:F2}s, finish wait={1:F2}s, ready={2}.",
+                        finishingAudio.ConcurrentWriteSeconds, finishingAudio.ConcurrentFinishSeconds, preencoded));
+                    finish.Report(FinishStage.Audio);
+                    if (preencoded)
+                    {
+                        try { FFmpegEncoder.MuxPreencodedAudio(ffmpeg, partial, encodedAudio, muxed, audioCodec, finish.Token); }
+                        catch (OperationCanceledException) { throw; }
                         catch (Exception ex)
                         {
                             Main.Entry.Logger.Log("[Render] Concurrent audio mux failed; retrying from WAV: " + ex.Message);
-                            if (File.Exists(muxPath)) File.Delete(muxPath);
-                            preencodedAudio = false;
+                            if (File.Exists(muxed)) File.Delete(muxed);
+                            preencoded = false;
                         }
                     }
-                    if (!preencodedAudio)
+                    if (!preencoded)
                     {
-                        var audioOffset = selectionStartTileForRun.HasValue
-                            ? selectionStartFrameForRun / (double)profile.VideoFps : 0.0;
                         Main.Entry.Logger.Log("[Render] Applying audio gain "
-                            + audioGainDbForRun.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)
+                            + gainDb.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)
                             + " dB during final audio mux.");
-                        if (ReplayAudioDelaySeconds != 0.0)
-                            Main.Entry.Logger.Log("[Replay] Delaying render audio by the recorded input offset: "
-                                + (ReplayAudioDelaySeconds * 1000).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)
-                                + " ms.");
-                        FFmpegEncoder.MuxAudio(FFmpegPath, partialPath, audioPath, muxPath, audioOffset,
-                            audioGainDbForRun, profile.AudioCodec, ReplayAudioDelaySeconds);
+                        FFmpegEncoder.MuxAudio(ffmpeg, partial, wav, muxed, audioOffset, gainDb, audioCodec, audioDelay, finish.Token);
                     }
-                    PublishReplayVideo(muxPath, true);
+                    publisher.Publish(muxed, output, frames, true, finish);
+                });
+                // Gameplay stays on the last frame: the render clock does not advance and the
+                // frames drawn meanwhile run at timeScale 0, as the overlay refresh frames do.
+                // A modest frame rate leaves the CPU to FFmpeg.
+                var previousTimeScale = Time.timeScale;
+                var previousFrameRate = Application.targetFrameRate;
+                Time.timeScale = 0;
+                Application.targetFrameRate = FinishFrameRate;
+                try
+                {
+                    while (!backgroundFinish.IsCompleted)
+                    {
+                        ShowFinishProgress();
+                        yield return new WaitForSecondsRealtime(FinishPollSeconds);
+                    }
+                }
+                finally
+                {
+                    Time.timeScale = previousTimeScale;
+                    Application.targetFrameRate = previousFrameRate;
+                }
+                var finished = backgroundFinish;
+                backgroundFinish = null;
+                Main.Entry.Logger.Log("[Render] Background finish: " + finished.Timings() + ".");
+                finished.ThrowIfFailed();
+                if (hasAudio)
+                {
                     RenderRecovery.DeleteTemporary(muxPath);
                     RenderRecovery.DeleteTemporary(partialPath); RenderRecovery.DeleteTemporary(audioPath);
                     RenderRecovery.DeleteTemporary(audioEncodedPath);
                     RenderRecovery.DeleteTemporary(OutputPath + RenderRecovery.Suffix);
                     preserveRecovery = false;
                 }
-                else PublishReplayVideo(partialPath, false);
             }
             finally { finalizationTicks += System.Diagnostics.Stopwatch.GetTimestamp() - finalizationStart; }
             totalRenderTicks = System.Diagnostics.Stopwatch.GetTimestamp() - totalRenderStartTicks;

@@ -221,11 +221,12 @@ namespace OrbitRender.UI.Screens
             Show(hint, renderer.State != RenderState.Rendering && (showProgress || !completed));
             var pathVisible = completed && !string.IsNullOrEmpty(renderer.OutputPath);
             Show(path, pathVisible);
-            Show(cancelButton, renderer.State == RenderState.Rendering);
+            Show(cancelButton, renderer.State == RenderState.Rendering || renderer.State == RenderState.Finishing);
             if (copyButton != null) Show(copyButton, pathVisible);
             if (showProgress)
             {
-                SetProgress((float)renderer.CapturedFrames / renderer.TotalFrames);
+                var finishing = renderer.State == RenderState.Finishing ? renderer.FinishingProgress : null;
+                SetProgress(finishing.HasValue ? (float)finishing.Value : (float)renderer.CapturedFrames / renderer.TotalFrames);
                 percent.text = renderer.ProgressPercentText ?? string.Empty;
                 speed.text = renderer.SpeedText ?? string.Empty;
                 eta.text = renderer.EtaText ?? string.Empty;

@@ -498,16 +498,22 @@ namespace OrbitRender.Render.Encoders
                     break;
             }
         }
-        public void Finish(long expectedFrames)
+        public void Finish(long expectedFrames, CancellationToken cancellation = default)
         {
-            Check();
-            work.CompleteAdding();
-            if (!writer.Join(30000)) { AbortProcess(); throw new TimeoutException("FFmpeg input did not finish."); }
-            if (failure != null) throw new IOException("FFmpeg input failed: " + ErrorText(), failure);
-            if (!process.WaitForExit(30000)) { AbortProcess(); throw new TimeoutException("FFmpeg did not finalize the video."); }
-            process.WaitForExit(); // Drain asynchronous stderr events after process exit.
-            if (process.ExitCode != 0) throw new IOException("FFmpeg exited (" + process.ExitCode + "): " + ErrorText());
-            if (WrittenFrames != expectedFrames) throw new IOException("Encoded frame count does not match the render clock.");
+            using (cancellation.Register(AbortProcess))
+            {
+                cancellation.ThrowIfCancellationRequested();
+                Check();
+                work.CompleteAdding();
+                if (!writer.Join(30000)) { AbortProcess(); throw new TimeoutException("FFmpeg input did not finish."); }
+                cancellation.ThrowIfCancellationRequested();
+                if (failure != null) throw new IOException("FFmpeg input failed: " + ErrorText(), failure);
+                if (!process.WaitForExit(30000)) { AbortProcess(); throw new TimeoutException("FFmpeg did not finalize the video."); }
+                process.WaitForExit(); // Drain asynchronous stderr events after process exit.
+                cancellation.ThrowIfCancellationRequested();
+                if (process.ExitCode != 0) throw new IOException("FFmpeg exited (" + process.ExitCode + "): " + ErrorText());
+                if (WrittenFrames != expectedFrames) throw new IOException("Encoded frame count does not match the render clock.");
+            }
         }
         private void AbortProcess() { try { if (!process.HasExited) process.Kill(); } catch (InvalidOperationException) { } }
         internal static string ContainerOptions(string output)
@@ -521,7 +527,7 @@ namespace OrbitRender.Render.Encoders
         // frame, or earlier when negative (replay renders).
         public static void MuxAudio(string executable, string video, string audio, string output,
             double audioOffsetSeconds = 0.0, double audioGainDb = 0.0, AudioCodec audioCodec = AudioCodec.Auto,
-            double audioDelaySeconds = 0.0)
+            double audioDelaySeconds = 0.0, CancellationToken cancellation = default)
         {
             if (double.IsNaN(audioGainDb) || double.IsInfinity(audioGainDb)
                 || audioGainDb < MinAudioGainDb
@@ -555,11 +561,11 @@ namespace OrbitRender.Render.Encoders
                     + " " + containerOptions + " -shortest \"" + output + "\""
             }})
             {
-                RunMux(mux);
+                RunMux(mux, cancellation);
             }
         }
         public static void MuxPreencodedAudio(string executable, string video, string audio, string output,
-            AudioCodec audioCodec = AudioCodec.Auto)
+            AudioCodec audioCodec = AudioCodec.Auto, CancellationToken cancellation = default)
         {
             audioCodec = AudioCodecCatalog.Resolve(audioCodec, Path.GetExtension(output));
             // Both inputs already cover the render timeline. Audio packet
@@ -573,10 +579,10 @@ namespace OrbitRender.Render.Encoders
                     + output + "\""
             }})
             {
-                RunMux(mux);
+                RunMux(mux, cancellation);
             }
         }
-        private static void RunMux(Process mux)
+        private static void RunMux(Process mux, CancellationToken cancellation)
         {
             var lastProgress = Stopwatch.GetTimestamp();
             var errors = new StringBuilder();
@@ -597,8 +603,15 @@ namespace OrbitRender.Render.Encoders
             mux.BeginErrorReadLine();
             // AAC encoding scales with song length, and faststart can spend
             // minutes moving a large MP4 without emitting progress.
-            while (!mux.WaitForExit(1000))
+            while (!mux.WaitForExit(200))
             {
+                if (cancellation.IsCancellationRequested)
+                {
+                    // A cancelled render stops here; cleanup deletes the partial output.
+                    try { mux.Kill(); } catch (InvalidOperationException) { }
+                    mux.WaitForExit();
+                    cancellation.ThrowIfCancellationRequested();
+                }
                 if ((Stopwatch.GetTimestamp() - Interlocked.Read(ref lastProgress))
                     / (double)Stopwatch.Frequency < 600) continue;
                 mux.Kill();
