@@ -64,6 +64,7 @@ preview-audio = Preview audio
 stop-audio-preview = Stop audio preview
 loading-audio-preview = Loading audio... (click to cancel)
 show-render-preview = Show preview while rendering
+show-completion-screen = Show completion screen
 bga-mode-hide-tiles-planets-hit-sounds = BGA mode (hide tiles, planets & hit sounds)
 open-output-folder-after-render = Open output folder after render
 show-planet-rings = Show planet rings
@@ -292,8 +293,6 @@ field-ffv1-container = FFV1 requires MKV. Choose a compatible output format.
 lossless = Lossless
 field-ts-container = MPEG-TS requires H.264 or H.265. Choose another codec or output format.
 
-export-save-default = Save defaults
-export-defaults-saved = Default settings saved.
 audio-gain-invalid = Enter a volume between -60 and 12 dB.
 export-queue-empty = No render jobs are queued.
 export-section-video = Video
@@ -312,7 +311,3 @@ export-err-queue-changed = The job list has changed.
 export-planet-override = Override planet colors for render
 export-planet-fire = Fire planet
 export-planet-ice = Ice planet
-
-hdr-test = HDR test export
-hdr-test-requires-hdrify = Install an HDRify release with the shader bundle for this platform.
-hdr-test-encoder = H.265 Main 10 · PQ

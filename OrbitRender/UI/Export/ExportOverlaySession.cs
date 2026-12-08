@@ -61,7 +61,6 @@ namespace OrbitRender.UI.Export
                     case ExportActions.InsertVariable: InsertVariable(command); break;
                     case ExportActions.PresetSave: SavePreset(); break;
                     case ExportActions.PresetDelete: DeletePreset(); break;
-                    case ExportActions.SaveDefault: SaveDefaults(); message = Localization.Get("export-defaults-saved"); break;
                     case ExportActions.BrowseOutput: BrowseOutput(); break;
                     case ExportActions.OutputSave: PersistOutput(); break;
                     case ExportActions.AudioPreview: PreviewAudio(); break;
@@ -96,14 +95,6 @@ namespace OrbitRender.UI.Export
 
         private void SetField(string key, JToken value)
         {
-            if (key == "HdrTest")
-            {
-                var enabled = value.Value<bool>();
-                if (enabled && !RendererController.HasHdrifyExportAssets)
-                    throw new InvalidOperationException(Localization.Get("hdr-test-requires-hdrify"));
-                draft.HdrTest = enabled;
-                return;
-            }
             if (key == "OverridePlanetColors") { overridePlanetColors = value.Value<bool>(); return; }
             if (key == "FirePlanetColor") { fireColor = value.Value<string>(); return; }
             if (key == "IcePlanetColor") { iceColor = value.Value<string>(); return; }
@@ -113,11 +104,10 @@ namespace OrbitRender.UI.Export
             if (key == "EncoderChoice")
             {
                 var parts = (value.Value<string>() ?? "").Split(':');
-                var available = ExportChoices.AvailableEncoders(draft.EffectiveBitDepth, draft.Values.Container, draft.Values.ProResProfile);
+                var available = ExportChoices.AvailableEncoders(draft.Values.BitDepth, draft.Values.Container, draft.Values.ProResProfile);
                 var choice = available.Choices.FirstOrDefault(c => parts.Length == 2 && ((int)c.Codec).ToString() == parts[0] && ((int)c.Encoder).ToString() == parts[1]);
-                if (choice == null || (draft.HdrTest && choice.Codec != VideoCodec.H265))
+                if (choice == null)
                     throw new ArgumentException(Localization.Get("export-err-no-encoder"));
-                if (draft.HdrTest) { draft.HdrEncoder = choice.Encoder; return; }
                 draft.Values.Codec = choice.Codec; draft.Values.Encoder = choice.Encoder; NormalizeAudio(); return;
             }
             if (draft.Text.ContainsKey(key))
@@ -167,11 +157,7 @@ namespace OrbitRender.UI.Export
             var saved = UserRenderPresets.Items(Main.Settings).FirstOrDefault(p => p != null && p.Name == name);
             if (saved == null) throw new ArgumentException(Localization.Get("user-preset-missing"));
             var settings = new RendererSettings(); saved.ApplyTo(settings);
-            var hdrTest = draft.HdrTest;
-            var hdrEncoder = draft.HdrEncoder;
             draft = ExportDraft.From(settings);
-            draft.HdrTest = hdrTest;
-            draft.HdrEncoder = hdrEncoder;
             selectedPreset = "user:" + saved.Name;
             overridePlanetColors = saved.OverridePlanetColors;
             fireColor = string.IsNullOrEmpty(saved.FirePlanetColor) ? nameof(PlanetColorPreset.DefaultRed) : saved.FirePlanetColor;
@@ -188,8 +174,6 @@ namespace OrbitRender.UI.Export
             }
             try { OutputFormat.FileName(draft.Values.FileNameFormat, draft.FilenameVariables(filenameTime, filenameId)); }
             catch (FormatException error) { tab = 0; Focus("FileNameFormat"); throw new ArgumentException(Localization.Format("filename-template-error", error.Message)); }
-            if (draft.HdrTest && !RendererController.HasHdrifyExportAssets)
-                throw new InvalidOperationException(Localization.Get("hdr-test-requires-hdrify"));
             var options = draft.CreateOptions();
             if (overridePlanetColors) {
                 options.FirePlanetColor = fireColor; options.IcePlanetColor = iceColor;
@@ -242,11 +226,6 @@ namespace OrbitRender.UI.Export
                 Localization.Get(draft.Values.BgaMode ? "queue-bga" : "queue-game"),
                 selection ? " · " + options.SelectionStartTile + "–" + options.SelectionEndTile : "");
             RendererController.Queue.Add(editor.customLevel.levelData, label, options);
-        }
-
-        private void SaveDefaults()
-        {
-            ValidatedOptions(); draft.ToSettings(Main.Settings).Save(Main.Entry);
         }
 
         private void SavePreset()

@@ -89,7 +89,8 @@ namespace OrbitRender.Render.Controller
                 recoveryRunning = false;
                 if (recoveryResult.IsFaulted) Fail(recoveryResult.Exception.GetBaseException());
                 else {
-                    recoveryManifest = null; OutputPath = recoveryResult.Result; State = RenderState.Completed; CompletionVisible = true;
+                    recoveryManifest = null; OutputPath = recoveryResult.Result; State = RenderState.Completed;
+                    CompletionVisible = Main.Settings?.ShowCompletionScreen ?? true;
                     Message = Localization.Get("export-complete"); ShowToast(Message, 8f);
                 }
             }
@@ -104,7 +105,7 @@ namespace OrbitRender.Render.Controller
             if (Presenter.ExportDialogOpen) return;
             escapeHeldAt = -1;
             forceCancelTriggered = false;
-            if (Presenter.ModalOpen) return;
+            if (CompletionVisible || Presenter.ModalOpen) return;
             if (!Main.IsBatchMode && Main.IsEditorOverlayScene && Main.Settings != null && Main.Settings.IsExportHotkeyDown()
                 && Main.Enabled
                 && !Presenter.ExportDialogOpen)

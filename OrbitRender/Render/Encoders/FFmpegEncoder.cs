@@ -12,15 +12,14 @@ namespace OrbitRender.Render.Encoders
     internal enum RawVideoPixelFormat
     {
         Rgba32,
-        Rgb24,
-        Rgba64Pq
+        Rgb24
     }
 
     internal sealed class FFmpegEncoder : IDisposable
     {
         private const double MinAudioGainDb = -60.0;
         private const double MaxAudioGainDb = 12.0;
-        private const int HardwareFilterThreads = 2;
+        private static readonly int HardwareFilterThreads = Math.Max(1, Math.Min(8, Environment.ProcessorCount / 2));
         // Always deliver HD video with the BT.709 matrix and limited range, and
         // tag both the frames and the container. Without this, swscale converts
         // the captured sRGB frames with BT.601 coefficients while players
@@ -43,8 +42,8 @@ namespace OrbitRender.Render.Encoders
         private Thread writer;
         private bool started;
         private readonly RawVideoPixelFormat rawPixelFormat;
-        internal bool IsHdr => rawPixelFormat == RawVideoPixelFormat.Rgba64Pq;
-        internal string RawInputFormat => IsHdr ? "rgba64le" : rawPixelFormat == RawVideoPixelFormat.Rgb24 ? "rgb24" : "rgba";
+        internal string RawInputFormat => rawPixelFormat == RawVideoPixelFormat.Rgb24 ? "rgb24" : "rgba";
+        internal bool FlipInputOnGpu { get; }
         private volatile Exception failure;
         private bool disposed;
         public long WrittenFrames => Interlocked.Read(ref written);
@@ -54,7 +53,7 @@ namespace OrbitRender.Render.Encoders
         public int BufferCapacity => work.BoundedCapacity;
         public long RepeatedFrames => Interlocked.Read(ref repeatedFrames);
         internal RawVideoPixelFormat RawPixelFormat => rawPixelFormat;
-        internal int BytesPerPixel => IsHdr ? 8 : rawPixelFormat == RawVideoPixelFormat.Rgb24 ? 3 : 4;
+        internal int BytesPerPixel => rawPixelFormat == RawVideoPixelFormat.Rgb24 ? 3 : 4;
         internal int FrameByteCount { get; }
         private long written;
         private long repeatedFrames;
@@ -89,14 +88,14 @@ namespace OrbitRender.Render.Encoders
         internal FFmpegEncoder(string executable, string output, int width, int height, int fps, int bitrateMbps,
             string preset, bool fastStart, string codec, string pixelFormat, RawVideoPixelFormat rawPixelFormat,
             FrameBufferPolicy bufferPolicy = FrameBufferPolicy.Balanced,
-            ProResProfile proResProfile = ProResProfile.HQ, int? bitrateKbps = null)
+            ProResProfile proResProfile = ProResProfile.HQ, int? bitrateKbps = null, bool flipInputOnGpu = false)
             : this(executable, output, width, height, fps, bitrateKbps ?? bitrateMbps * 1000, preset, false, fastStart,
-                codec, pixelFormat, rawPixelFormat, bufferPolicy, proResProfile) { }
+                codec, pixelFormat, rawPixelFormat, bufferPolicy, proResProfile, flipInputOnGpu) { }
 
         private FFmpegEncoder(string executable, string output, int width, int height, int fps, int bitrateKbps,
             string preset, bool legacyCrf, bool fastStart, string codec, string pixelFormat,
             RawVideoPixelFormat rawPixelFormat, FrameBufferPolicy bufferPolicy = FrameBufferPolicy.Balanced,
-            ProResProfile proResProfile = ProResProfile.HQ)
+            ProResProfile proResProfile = ProResProfile.HQ, bool flipInputOnGpu = false)
         {
             if (string.IsNullOrWhiteSpace(executable)) throw new FileNotFoundException("FFmpeg executable was not configured.");
             if (LooksLikeFilePath(executable) && !File.Exists(executable))
@@ -125,11 +124,7 @@ namespace OrbitRender.Render.Encoders
             if (!Enum.IsDefined(typeof(RawVideoPixelFormat), rawPixelFormat))
                 rawPixelFormat = RawVideoPixelFormat.Rgba32;
             this.rawPixelFormat = rawPixelFormat;
-            if (IsHdr)
-            {
-                if (!IsHevcEncoder(codec)) throw new NotSupportedException("HDR test export requires a Main 10 H.265 encoder.");
-                pixelFormat = "yuv420p10le";
-            }
+            FlipInputOnGpu = flipInputOnGpu;
             bool isHardwareEncoder = VideoCodecCatalog.IsHardwareEncoder(codec);
             if (isProRes) pixelFormat = VideoCodecCatalog.PixelFormat(VideoCodec.ProRes,
                 VideoBitDepth.Ten, proResProfile, codec);
@@ -157,14 +152,9 @@ namespace OrbitRender.Render.Encoders
                     + " -f rawvideo -pixel_format "
                     + RawInputFormat + " -video_size "
                     + width + "x" + height + " -framerate " + fps + " -i pipe:0 -an -vf "
-                    + (IsHdr
-                        ? "vflip,scale=in_range=pc:out_range=tv:out_color_matrix=bt2020,format=yuv420p10le,setparams=range=limited:colorspace=bt2020nc:color_primaries=bt2020:color_trc=smpte2084"
-                            + (isVaapi ? ",format=p010le,hwupload" : "")
-                        : BuildVideoFilter(codec, pixelFormat)) + " "
+                    + (FlipInputOnGpu ? Bt709VideoFilter : BuildVideoFilter(codec, pixelFormat)) + " "
                     + encoderOptions + " -pix_fmt " + (isVaapi ? "vaapi" : isVulkan ? "vulkan" : EncoderPixelFormat(codec, pixelFormat))
-                    + (IsHdr
-                        ? " -color_range tv -colorspace bt2020nc -color_primaries bt2020 -color_trc smpte2084"
-                        : ColorMetadataOptions(fullRangeOutput))
+                    + ColorMetadataOptions(fullRangeOutput)
                     // The raw-video demuxer supplies the same target time base
                     // used by the render clock, so the encoded stream inherits
                     // the requested constant frame rate without resampling.

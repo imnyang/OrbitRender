@@ -20,6 +20,7 @@ namespace OrbitRender.Core.Settings
         public float AudioGainDb = 0f;
         public AudioCodec AudioCodec = AudioCodec.AAC;
         public bool ShowRenderPreview = true;
+        public bool ShowCompletionScreen = true;
         public FrameBufferPolicy BufferPolicy = FrameBufferPolicy.Balanced;
         public bool BgaMode = false;
         public bool ShowPlanetRings = true;
@@ -57,6 +58,7 @@ namespace OrbitRender.Core.Settings
                 AudioGainDb = settings.AudioGainDb,
                 AudioCodec = settings.AudioCodec,
                 ShowRenderPreview = settings.ShowRenderPreview,
+                ShowCompletionScreen = settings.ShowCompletionScreen,
                 BufferPolicy = settings.BufferPolicy,
                 BgaMode = settings.BgaMode,
                 ShowPlanetRings = settings.ShowPlanetRings,
@@ -90,6 +92,7 @@ namespace OrbitRender.Core.Settings
             settings.AudioGainDb = AudioGainDb;
             settings.AudioCodec = AudioCodec;
             settings.ShowRenderPreview = ShowRenderPreview;
+            settings.ShowCompletionScreen = ShowCompletionScreen;
             settings.BufferPolicy = BufferPolicy;
             settings.BgaMode = BgaMode;
             settings.ShowPlanetRings = ShowPlanetRings;

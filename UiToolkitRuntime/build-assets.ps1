@@ -11,18 +11,35 @@ if (!(Test-Path -LiteralPath $UnityEditor)) {
 
 # Builds ui.bundle for Windows, Linux and macOS into OrbitRender/bin/Release/ui.
 # Requires Unity build support modules for all three standalone targets.
-$project = $PSScriptRoot
+$tempRoot = (Resolve-Path -LiteralPath ([IO.Path]::GetTempPath())).Path
+$project = Join-Path $tempRoot ('OrbitRenderUiAssets-' + [Guid]::NewGuid().ToString('N'))
 $output = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../OrbitRender/bin/Release/ui'))
 New-Item -ItemType Directory -Force -Path $output | Out-Null
 $log = Join-Path $PSScriptRoot 'build-ui-assets.log'
 
-$env:ORBIT_UI_TOOLKIT_ASSET_OUTPUT = $output
-# Unity is a GUI-subsystem exe: call it through Start-Process to get its exit code.
-$unity = Start-Process -FilePath $UnityEditor -Wait -PassThru -ArgumentList @(
-    '-batchmode', '-nographics', '-quit', '-projectPath', "`"$project`"",
-    '-executeMethod', 'BuildUiAssets.Build', '-logFile', "`"$log`"")
-if ($unity.ExitCode -ne 0) {
-    throw "Unity asset build failed ($($unity.ExitCode)). See $log"
+$previousOutput = $env:ORBIT_UI_TOOLKIT_ASSET_OUTPUT
+try {
+    $null = New-Item -ItemType Directory -Path $project
+    foreach ($directory in 'Assets', 'Packages', 'ProjectSettings') {
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot $directory) -Destination $project -Recurse
+    }
+
+    $env:ORBIT_UI_TOOLKIT_ASSET_OUTPUT = $output
+    $unity = Start-Process -FilePath $UnityEditor -WindowStyle Hidden -PassThru -ArgumentList @(
+        '-batchmode', '-nographics', '-quit', '-projectPath', "`"$project`"",
+        '-executeMethod', 'BuildUiAssets.Build', '-logFile', "`"$log`"")
+    $unity.WaitForExit()
+    if ($unity.ExitCode -ne 0) {
+        throw "Unity asset build failed ($($unity.ExitCode)). See $log"
+    }
+} finally {
+    $env:ORBIT_UI_TOOLKIT_ASSET_OUTPUT = $previousOutput
+    if (Test-Path -LiteralPath $project) {
+        $resolvedProject = (Resolve-Path -LiteralPath $project).Path
+        if ((Split-Path -Parent $resolvedProject) -eq $tempRoot -and $resolvedProject -eq $project) {
+            Remove-Item -LiteralPath $resolvedProject -Recurse -Force
+        }
+    }
 }
 
 foreach ($platform in 'windows-x64', 'linux-x64', 'macos') {

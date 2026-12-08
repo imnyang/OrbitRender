@@ -265,7 +265,7 @@ namespace OrbitRender.Render.Controller
                 else return;
                 if (!Queue.IsRunning && State == RenderState.Completed)
                 {
-                    CompletionVisible = true;
+                    CompletionVisible = !noPreviewForRun;
                     if (finished.Options.OpenOutputFolder == true) OpenOutputFolder();
                 }
             }

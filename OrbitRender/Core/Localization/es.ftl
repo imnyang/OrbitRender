@@ -64,6 +64,7 @@ preview-audio = Vista previa de audio
 stop-audio-preview = Detener vista previa de audio
 loading-audio-preview = Cargando audio… (clic para cancelar)
 show-render-preview = Mostrar vista previa durante el renderizado
+show-completion-screen = Mostrar la pantalla de finalización
 bga-mode-hide-tiles-planets-hit-sounds = Modo BGA (ocultar baldosas, planetas y sonidos de golpe)
 open-output-folder-after-render = Abrir carpeta de salida tras renderizar
 show-planet-rings = Mostrar anillos de planetas
@@ -292,8 +293,6 @@ field-ffv1-container = FFV1 requiere MKV. Elige un formato de salida compatible.
 lossless = Sin pérdidas
 field-ts-container = MPEG-TS requiere H.264 o H.265. Elige otro códec o formato de salida.
 
-export-save-default = Guardar valores predeterminados
-export-defaults-saved = Configuración predeterminada guardada.
 audio-gain-invalid = Introduce un volumen entre -60 y 12 dB.
 export-queue-empty = No hay tareas de renderizado en la cola.
 export-section-video = Vídeo
@@ -312,7 +311,3 @@ export-err-queue-changed = La lista de trabajos ha cambiado.
 export-planet-override = Anular colores de planetas al renderizar
 export-planet-fire = Planeta de fuego
 export-planet-ice = Planeta de hielo
-
-hdr-test = Exportación de prueba HDR
-hdr-test-requires-hdrify = Instala una versión de HDRify con el paquete de sombreadores para esta plataforma.
-hdr-test-encoder = H.265 Main 10 · PQ

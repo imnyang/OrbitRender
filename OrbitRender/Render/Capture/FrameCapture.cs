@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using OrbitRender.Patches;
 using Unity.Collections;
@@ -37,7 +38,6 @@ namespace OrbitRender.Render.Capture
         private sealed class CameraState
         {
             public Camera Camera;
-            public bool AllowHdr;
             public RenderTexture Target;
             public int CullingMask;
             public CameraClearFlags ClearFlags;
@@ -133,6 +133,18 @@ namespace OrbitRender.Render.Capture
         }
         private readonly List<CameraState> cameras = new List<CameraState>();
         private readonly List<CanvasState> canvases = new List<CanvasState>();
+        private readonly List<UnityEngine.UI.Graphic> hiddenJrpGraphics = new List<UnityEngine.UI.Graphic>();
+        private readonly List<JrpPosition> jrpPositions = new List<JrpPosition>();
+        private readonly List<RectTransform> jrpRows = new List<RectTransform>();
+        private readonly List<float> jrpSlots = new List<float>();
+        private readonly List<Transform> jrpTransforms = new List<Transform>();
+        private readonly List<UnityEngine.UI.Graphic> jrpGraphicSearch =
+            new List<UnityEngine.UI.Graphic>();
+        private readonly List<Transform> layerTransforms = new List<Transform>();
+        private readonly Dictionary<UnityEngine.UI.Graphic, string> jrpBpmTexts =
+            new Dictionary<UnityEngine.UI.Graphic, string>();
+        private readonly Dictionary<Type, PropertyInfo> jrpTextProperties =
+            new Dictionary<Type, PropertyInfo>();
         private readonly Queue<Pending> pending = new Queue<Pending>();
         private Pending lastPending;
         private readonly Stack<Pending> reusable = new Stack<Pending>();
@@ -157,9 +169,6 @@ namespace OrbitRender.Render.Capture
         private readonly int originalPositionStateInt;
         private readonly PositionState originalPositionState;
         private readonly TextureFormat readbackFormat;
-        private readonly RenderTextureFormat captureFormat;
-        private RenderTexture pqTarget;
-        private Material pqMaterial;
         private readonly bool overlayActive, quadActive;
         private readonly int mainMask;
         private Camera hudOverlayCamera;
@@ -170,6 +179,7 @@ namespace OrbitRender.Render.Capture
         private readonly List<LayerState> hudLayers = new List<LayerState>();
         private readonly HashSet<GameObject> hudLayerObjects = new HashSet<GameObject>();
         private Texture2D fallback;
+        private RenderTexture flippedReadback;
         private bool disposed;
         private long readbackWaitTicks;
         private long readbackCopyTicks;
@@ -178,9 +188,11 @@ namespace OrbitRender.Render.Capture
         private long bindCalls;
         private long bindPropertyWrites;
         private bool measuringBind;
+        private readonly Dictionary<string, long> bindWritesByProperty = new Dictionary<string, long>();
         private int peakPending;
         public double BackpressureSeconds { get; private set; }
-        internal Texture PreviewTexture => target;
+        private RenderTexture OutputTexture => hudOverlayCamera == null ? gameTarget : target;
+        internal Texture PreviewTexture => OutputTexture;
         internal Camera OverlayCamera => hudOverlayCamera;
         public double EncoderBufferWaitSeconds => encoderBufferWaitTicks / (double)System.Diagnostics.Stopwatch.Frequency;
         public double ReadbackWaitSeconds => readbackWaitTicks / (double)System.Diagnostics.Stopwatch.Frequency;
@@ -190,6 +202,15 @@ namespace OrbitRender.Render.Capture
         public int PeakPendingReadbacks => peakPending;
         public long BindCalls => bindCalls;
         public long BindPropertyWrites => bindPropertyWrites;
+        internal string BindWriteDetails
+        {
+            get
+            {
+                var entries = new List<string>(bindWritesByProperty.Count);
+                foreach (var pair in bindWritesByProperty) entries.Add(pair.Key + "=" + pair.Value);
+                return entries.Count == 0 ? "none" : string.Join(", ", entries);
+            }
+        }
         internal string RawFrameFormat => encoder.RawInputFormat;
         private readonly bool manualGameplay = Main.IsBatchMode
             ? Environment.GetEnvironmentVariable("ORBITRENDER_MANUAL_CAMERAS") != "0"
@@ -212,7 +233,7 @@ namespace OrbitRender.Render.Capture
 
         internal FrameCapture(FFmpegEncoder encoder, int width, int height,
             IEnumerable<Canvas> captureCanvases = null, bool showModOverlay = false, bool replayOverlays = false,
-            HostedReplayDriver replayHost = null, Shader hdrPqShader = null, float hdrPaperWhiteNits = 0f)
+            HostedReplayDriver replayHost = null)
         {
             this.replayOverlays = replayOverlays;
             this.replayHost = replayHost;
@@ -221,9 +242,8 @@ namespace OrbitRender.Render.Capture
             this.encoder = encoder;
             this.width = width;
             this.height = height;
-            captureFormat = encoder.IsHdr ? RenderTextureFormat.ARGBHalf : RenderTextureFormat.ARGB32;
-            readbackFormat = encoder.IsHdr ? TextureFormat.RGBA64
-                : encoder.RawPixelFormat == RawVideoPixelFormat.Rgb24 ? TextureFormat.RGB24 : TextureFormat.RGBA32;
+            readbackFormat = encoder.RawPixelFormat == RawVideoPixelFormat.Rgb24
+                ? TextureFormat.RGB24 : TextureFormat.RGBA32;
             gameCamera = scrCamera.instance;
             if (gameCamera == null || gameCamera.Bgcamstatic == null || gameCamera.BGcam == null || gameCamera.camobj == null)
                 throw new InvalidOperationException("ADOFAI camera chain is not available.");
@@ -234,26 +254,16 @@ namespace OrbitRender.Render.Capture
             overlayActive = gameCamera.Overlaycam != null && gameCamera.Overlaycam.gameObject.activeSelf;
             quadActive = gameCamera.quad != null && gameCamera.quad.activeSelf;
             mainMask = gameCamera.camobj.cullingMask;
-            target = new RenderTexture(width, height, 24, captureFormat) {
+            target = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32) {
                 name = "OrbitRender Frame", antiAliasing = 1, useMipMap = false, autoGenerateMips = false
             };
-            gameTarget = new RenderTexture(width, height, 24, captureFormat) {
+            gameTarget = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32) {
                 name = "OrbitRender Gameplay Feedback", antiAliasing = 1, useMipMap = false, autoGenerateMips = false
             };
             try
             {
                 if (!target.Create()) throw new InvalidOperationException("Cannot allocate render target.");
                 if (!gameTarget.Create()) throw new InvalidOperationException("Cannot allocate gameplay feedback target.");
-                if (encoder.IsHdr)
-                {
-                    pqTarget = new RenderTexture(width, height, 0, RenderTextureFormat.ARGB64, RenderTextureReadWrite.Linear) {
-                        name = "OrbitRender PQ Export", antiAliasing = 1
-                    };
-                    if (!pqTarget.Create()) throw new InvalidOperationException("Cannot allocate the PQ export texture.");
-                    pqMaterial = new Material(hdrPqShader);
-                    pqMaterial.SetFloat("_PaperWhiteNits", hdrPaperWhiteNits);
-                    pqMaterial.SetFloat("_GammaInput", QualitySettings.activeColorSpace == ColorSpace.Gamma ? 1f : 0f);
-                }
                 ClearTexture(target, Color.black);
                 ClearTexture(gameTarget, Color.black);
                 Add(gameCamera.Bgcamstatic); Add(gameCamera.BGcam); Add(gameCamera.camobj);
@@ -307,8 +317,18 @@ namespace OrbitRender.Render.Capture
                     }
                     else canvas.enabled = false;
                 }
+                if (encoder.FlipInputOnGpu)
+                {
+                    flippedReadback = new RenderTexture(width, height, 0, RenderTextureFormat.ARGB32) {
+                        name = "OrbitRender Flipped Readback", antiAliasing = 1,
+                        useMipMap = false, autoGenerateMips = false
+                    };
+                    if (!flippedReadback.Create())
+                        throw new InvalidOperationException("Cannot allocate the flipped readback target.");
+                    Main.Entry.Logger.Log("[Render] Vertical flip: GPU readback target.");
+                }
                 if (!SystemInfo.supportsAsyncGPUReadback)
-                    fallback = new Texture2D(width, height, readbackFormat, false, encoder.IsHdr);
+                    fallback = new Texture2D(width, height, readbackFormat, false);
                 Bind();
             }
             catch { Dispose(); throw; }
@@ -336,7 +356,6 @@ namespace OrbitRender.Render.Capture
             if (cameras.Exists(s => s.Camera == camera)) return;
             cameras.Add(new CameraState {
                 Camera = camera,
-                AllowHdr = camera.allowHDR,
                 Target = camera.targetTexture,
                 CullingMask = camera.cullingMask,
                 ClearFlags = camera.clearFlags,
@@ -357,23 +376,23 @@ namespace OrbitRender.Render.Capture
             if (canvas.renderMode != RenderMode.ScreenSpaceCamera)
             {
                 canvas.renderMode = RenderMode.ScreenSpaceCamera;
-                RecordBindWrite();
+                RecordBindWrite("canvas.renderMode");
             }
             if (canvas.worldCamera != renderCamera)
             {
                 canvas.worldCamera = renderCamera;
-                RecordBindWrite();
+                RecordBindWrite("canvas.worldCamera");
             }
             if (!Mathf.Approximately(canvas.planeDistance, planeDistance))
             {
                 canvas.planeDistance = planeDistance;
-                RecordBindWrite();
+                RecordBindWrite("canvas.planeDistance");
             }
             var canvasLayerMask = 1 << canvas.gameObject.layer;
             if ((renderCamera.cullingMask & canvasLayerMask) == 0)
             {
                 renderCamera.cullingMask |= canvasLayerMask;
-                RecordBindWrite();
+                RecordBindWrite("canvas.cameraMask");
             }
         }
 
@@ -435,7 +454,9 @@ namespace OrbitRender.Render.Capture
         private void AssignLayerRecursively(GameObject root)
         {
             if (root == null) return;
-            foreach (var child in root.GetComponentsInChildren<Transform>(true))
+            layerTransforms.Clear();
+            root.GetComponentsInChildren(true, layerTransforms);
+            foreach (var child in layerTransforms)
             {
                 var gameObject = child.gameObject;
                 if (hudLayerObjects.Add(gameObject))
@@ -454,33 +475,33 @@ namespace OrbitRender.Render.Capture
                 || hudOverlayCamera.transform.rotation != Quaternion.identity)
             {
                 hudOverlayCamera.transform.SetPositionAndRotation(hudOverlayPosition, Quaternion.identity);
-                RecordBindWrite();
+                RecordBindWrite("hud.transform");
             }
             var targetAspect = width / (float)height;
             if (!Mathf.Approximately(hudOverlayCamera.aspect, targetAspect))
             {
                 hudOverlayCamera.aspect = targetAspect;
-                RecordBindWrite();
+                RecordBindWrite("hud.aspect");
             }
             if (hudOverlayCamera.clearFlags != CameraClearFlags.Depth)
             {
                 hudOverlayCamera.clearFlags = CameraClearFlags.Depth;
-                RecordBindWrite();
+                RecordBindWrite("hud.clearFlags");
             }
             if (hudOverlayCamera.cullingMask != hudMask)
             {
                 hudOverlayCamera.cullingMask = hudMask;
-                RecordBindWrite();
+                RecordBindWrite("hud.cullingMask");
             }
             if (hudOverlayCamera.targetTexture != target)
             {
                 hudOverlayCamera.targetTexture = target;
-                RecordBindWrite();
+                RecordBindWrite("hud.targetTexture");
             }
             if (hudOverlayCamera.enabled)
             {
                 hudOverlayCamera.enabled = false;
-                RecordBindWrite();
+                RecordBindWrite("hud.enabled");
             }
         }
 
@@ -493,12 +514,12 @@ namespace OrbitRender.Render.Capture
                 if (gameCamera.Overlaycam != null && gameCamera.Overlaycam.gameObject.activeSelf)
                 {
                     gameCamera.Overlaycam.gameObject.SetActive(false);
-                    RecordBindWrite();
+                    RecordBindWrite("game.overlayActive");
                 }
                 if (gameCamera.quad != null && gameCamera.quad.activeSelf)
                 {
                     gameCamera.quad.SetActive(false);
-                    RecordBindWrite();
+                    RecordBindWrite("game.quadActive");
                 }
                 foreach (var state in canvases)
                 {
@@ -511,7 +532,7 @@ namespace OrbitRender.Render.Capture
                     if (state.Canvas.enabled && (!replayOverlays || !state.Capture))
                     {
                         state.Canvas.enabled = false;
-                        RecordBindWrite();
+                        RecordBindWrite("canvas.enabled");
                     }
                 }
                 foreach (var state in cameras)
@@ -521,15 +542,10 @@ namespace OrbitRender.Render.Capture
                     // texture. RendererController calls Bind from its last
                     // LateUpdate, immediately before Unity's normal camera pass.
                     var cameraTarget = state.Camera == hudOverlayCamera ? target : gameTarget;
-                    if (encoder.IsHdr && !state.Camera.allowHDR)
-                    {
-                        state.Camera.allowHDR = true;
-                        RecordBindWrite();
-                    }
                     if (state.Camera.targetTexture != cameraTarget)
                     {
                         state.Camera.targetTexture = cameraTarget;
-                        RecordBindWrite();
+                        RecordBindWrite("camera.targetTexture");
                     }
                     if (state.Camera != hudOverlayCamera)
                     {
@@ -537,21 +553,21 @@ namespace OrbitRender.Render.Capture
                         if (state.Camera.cullingMask != gameplayMask)
                         {
                             state.Camera.cullingMask = gameplayMask;
-                            RecordBindWrite();
+                            RecordBindWrite("camera.cullingMask");
                         }
                     }
                     var targetAspect = width / (float)height;
                     if (!Mathf.Approximately(state.Camera.aspect, targetAspect))
                     {
                         state.Camera.aspect = targetAspect;
-                        RecordBindWrite();
+                        RecordBindWrite("camera.aspect");
                     }
                     // Camera.Render ignored the component's enabled flag on the old
                     // manual path; keep that behavior while using the automatic pass.
                     if (state.Camera != hudOverlayCamera && state.Camera.enabled == manualGameplay)
                     {
                         state.Camera.enabled = !manualGameplay;
-                        RecordBindWrite();
+                        RecordBindWrite("camera.enabled");
                     }
                 }
                 SyncHudOverlayCamera();
@@ -562,9 +578,12 @@ namespace OrbitRender.Render.Capture
             }
         }
 
-        private void RecordBindWrite()
+        private void RecordBindWrite(string property)
         {
-            if (measuringBind) bindPropertyWrites++;
+            if (!measuringBind) return;
+            bindPropertyWrites++;
+            bindWritesByProperty.TryGetValue(property, out var count);
+            bindWritesByProperty[property] = count + 1;
         }
 
         private static bool IsExcludedJrpElement(Transform element)
@@ -586,16 +605,21 @@ namespace OrbitRender.Render.Capture
             }
         }
 
-        private static List<UnityEngine.UI.Graphic> HideExcludedJrpGraphics(IEnumerable<CanvasState> states)
+        private void HideExcludedJrpGraphics(IEnumerable<CanvasState> states,
+            List<UnityEngine.UI.Graphic> hidden)
         {
-            var hidden = new List<UnityEngine.UI.Graphic>();
+            hidden.Clear();
             foreach (var state in states)
             {
                 if (!state.Capture || state.Canvas == null || state.Canvas.name != "JipperResourcePack Overlay") continue;
-                foreach (var transform in state.Canvas.GetComponentsInChildren<Transform>(true))
+                jrpTransforms.Clear();
+                state.Canvas.GetComponentsInChildren(true, jrpTransforms);
+                foreach (var transform in jrpTransforms)
                 {
                     if (!IsExcludedJrpElement(transform)) continue;
-                    foreach (var graphic in transform.GetComponentsInChildren<UnityEngine.UI.Graphic>(true))
+                    jrpGraphicSearch.Clear();
+                    transform.GetComponentsInChildren(true, jrpGraphicSearch);
+                    foreach (var graphic in jrpGraphicSearch)
                     {
                         if (!graphic.enabled) continue;
                         graphic.enabled = false;
@@ -603,7 +627,6 @@ namespace OrbitRender.Render.Capture
                     }
                 }
             }
-            return hidden;
         }
 
         private sealed class JrpPosition
@@ -612,37 +635,46 @@ namespace OrbitRender.Render.Capture
             internal Vector2 Position;
         }
 
-        private static List<JrpPosition> CompactJrpStatus(IEnumerable<CanvasState> states)
+        private void CompactJrpStatus(IEnumerable<CanvasState> states, List<JrpPosition> moved)
         {
-            var moved = new List<JrpPosition>();
+            moved.Clear();
             foreach (var state in states)
             {
                 if (!state.Capture || state.Canvas == null || state.Canvas.name != "JipperResourcePack Overlay") continue;
                 var main = state.Canvas.transform.Find("Main");
                 if (main == null) continue;
-                var rows = new List<RectTransform>();
+                jrpRows.Clear();
+                jrpSlots.Clear();
                 foreach (Transform child in main)
                 {
                     var rect = child as RectTransform;
                     var graphic = child.GetComponent<UnityEngine.UI.Graphic>();
                     if (rect != null && child.gameObject.activeInHierarchy && graphic != null && graphic.enabled)
-                        rows.Add(rect);
+                        jrpRows.Add(rect);
                 }
-                rows.Sort((a, b) => b.anchoredPosition.y.CompareTo(a.anchoredPosition.y));
-                var slots = new List<float>();
-                foreach (var row in rows) slots.Add(row.anchoredPosition.y);
+                jrpRows.Sort((a, b) => b.anchoredPosition.y.CompareTo(a.anchoredPosition.y));
+                foreach (var row in jrpRows) jrpSlots.Add(row.anchoredPosition.y);
                 var next = 0;
-                foreach (var row in rows)
+                foreach (var row in jrpRows)
                 {
                     if (IsExcludedJrpElement(row)) continue;
                     var position = row.anchoredPosition;
-                    var y = slots[next++];
+                    var y = jrpSlots[next++];
                     if (Mathf.Approximately(position.y, y)) continue;
                     moved.Add(new JrpPosition { Transform = row, Position = position });
                     row.anchoredPosition = new Vector2(position.x, y);
                 }
             }
-            return moved;
+        }
+
+        private PropertyInfo GetJrpTextProperty(Type type)
+        {
+            if (!jrpTextProperties.TryGetValue(type, out var property))
+            {
+                property = type.GetProperty("text");
+                jrpTextProperties.Add(type, property);
+            }
+            return property;
         }
 
         private void RenderOutputFrame()
@@ -650,8 +682,8 @@ namespace OrbitRender.Render.Capture
             // Hall of Mirrors intentionally feeds prior gameplay frames back
             // into its cameras. Keep that persistent image separate from the
             // HUD so prior HUD pixels cannot enter the next filter pass.
-            Graphics.Blit(gameTarget, target);
             if (hudOverlayCamera == null) return;
+            Graphics.Blit(gameTarget, target);
 
             SyncHudOverlayCamera();
             foreach (var state in canvases)
@@ -662,16 +694,23 @@ namespace OrbitRender.Render.Capture
                 // during play; the saved state is only for restoration.
                 if (!replayOverlays && state.Enabled) state.Canvas.enabled = true;
             }
-            var jrpPositions = replayOverlays ? new List<JrpPosition>() : CompactJrpStatus(canvases);
-            var hiddenJrpGraphics = replayOverlays ? new List<UnityEngine.UI.Graphic>() : HideExcludedJrpGraphics(canvases);
-            var jrpBpmTexts = new Dictionary<UnityEngine.UI.Graphic, string>();
+            jrpPositions.Clear();
+            hiddenJrpGraphics.Clear();
+            jrpBpmTexts.Clear();
+            if (!replayOverlays)
+            {
+                CompactJrpStatus(canvases, jrpPositions);
+                HideExcludedJrpGraphics(canvases, hiddenJrpGraphics);
+            }
             foreach (var state in canvases)
             {
                 if (replayOverlays) continue;
                 if (!state.Capture || state.Canvas == null || state.Canvas.name != "JipperResourcePack Overlay") continue;
-                foreach (var text in state.Canvas.GetComponentsInChildren<UnityEngine.UI.Graphic>(true))
+                jrpGraphicSearch.Clear();
+                state.Canvas.GetComponentsInChildren(true, jrpGraphicSearch);
+                foreach (var text in jrpGraphicSearch)
                 {
-                    var property = text.GetType().GetProperty("text");
+                    var property = GetJrpTextProperty(text.GetType());
                     if (property == null || property.PropertyType != typeof(string) || !property.CanRead || !property.CanWrite) continue;
                     var value = property.GetValue(text, null) as string;
                     if (string.IsNullOrEmpty(value) || !value.Contains("TBPM |") || !value.Contains("CBPM |")) continue;
@@ -696,7 +735,7 @@ namespace OrbitRender.Render.Capture
             {
                 if (captureOverlays) replayHost?.AfterCapture();
                 foreach (var pair in jrpBpmTexts)
-                    if (pair.Key != null) pair.Key.GetType().GetProperty("text")?.SetValue(pair.Key, pair.Value, null);
+                    if (pair.Key != null) GetJrpTextProperty(pair.Key.GetType())?.SetValue(pair.Key, pair.Value, null);
                 foreach (var position in jrpPositions)
                     if (position.Transform != null) position.Transform.anchoredPosition = position.Position;
                 foreach (var graphic in hiddenJrpGraphics)
@@ -714,10 +753,10 @@ namespace OrbitRender.Render.Capture
             Drain(false);
             lastPending = null;
             var source = SelectCaptureSource();
-            if (pqTarget != null)
+            if (flippedReadback != null)
             {
-                Graphics.Blit(source, pqTarget, pqMaterial, 1);
-                source = pqTarget;
+                Graphics.Blit(source, flippedReadback, new Vector2(1f, -1f), new Vector2(0f, 1f));
+                source = flippedReadback;
             }
             if (!encoder.TryRent(out var buffer))
             {
@@ -794,12 +833,12 @@ namespace OrbitRender.Render.Capture
             {
                 customFrameHoldValid = false;
                 customFrameRateRevision = FrameRateEventPatch.Revision;
-                return target;
+                return OutputTexture;
             }
 
             if (customFrameHold == null)
             {
-                customFrameHold = new RenderTexture(width, height, 0, captureFormat) {
+                customFrameHold = new RenderTexture(width, height, 0, RenderTextureFormat.ARGB32) {
                     name = "OrbitRender Custom FPS Hold", antiAliasing = 1,
                     useMipMap = false, autoGenerateMips = false
                 };
@@ -818,7 +857,7 @@ namespace OrbitRender.Render.Capture
 
             if (!customFrameHoldValid || now + 0.0000001 >= customFrameNextRefreshTime)
             {
-                Graphics.Blit(target, customFrameHold);
+                Graphics.Blit(OutputTexture, customFrameHold);
                 customFrameHoldValid = true;
                 var interval = 1.0 / FrameRateEventPatch.FrameRate;
                 customFrameNextRefreshTime = Math.Max(customFrameNextRefreshTime, now) + interval;
@@ -862,7 +901,6 @@ namespace OrbitRender.Render.Capture
             pinnedFrames.Clear();
             foreach (var state in cameras) if (state.Camera != null) {
                 state.Camera.targetTexture = state.Target;
-                if (encoder.IsHdr) state.Camera.allowHDR = state.AllowHdr;
                 state.Camera.cullingMask = state.CullingMask;
                 state.Camera.clearFlags = state.ClearFlags;
                 state.Camera.backgroundColor = state.BackgroundColor;
@@ -902,11 +940,10 @@ namespace OrbitRender.Render.Capture
             hudLayers.Clear();
             hudLayerObjects.Clear();
             if (fallback != null) UnityEngine.Object.Destroy(fallback);
+            if (flippedReadback != null) { flippedReadback.Release(); UnityEngine.Object.Destroy(flippedReadback); }
             if (customFrameHold != null) { customFrameHold.Release(); UnityEngine.Object.Destroy(customFrameHold); }
             if (gameTarget != null) { gameTarget.Release(); UnityEngine.Object.Destroy(gameTarget); }
             if (target != null) { target.Release(); UnityEngine.Object.Destroy(target); }
-            if (pqTarget != null) { pqTarget.Release(); UnityEngine.Object.Destroy(pqTarget); }
-            if (pqMaterial != null) UnityEngine.Object.Destroy(pqMaterial);
         }
     }
 }

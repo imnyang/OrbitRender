@@ -12,13 +12,6 @@ namespace OrbitRender.UI.Export
     {
         internal UserRenderPreset Values;
         internal RendererPreset Preset;
-        internal bool HdrTest;
-        internal VideoEncoder? HdrEncoder;
-        internal VideoEncoder EffectiveEncoder => HdrTest
-            ? HdrEncoder ?? (Values.Codec == VideoCodec.H265 ? Values.Encoder : VideoEncoder.Auto)
-            : Values.Encoder;
-        internal VideoBitDepth EffectiveBitDepth => HdrTest ? VideoBitDepth.Ten : Values.BitDepth;
-        internal VideoCodec EffectiveCodec => HdrTest ? VideoCodec.H265 : Values.Codec;
         internal readonly Dictionary<string, string> Text = new Dictionary<string, string>();
         internal static string Number(object value) => Convert.ToString(value, CultureInfo.InvariantCulture);
 
@@ -50,7 +43,7 @@ namespace OrbitRender.UI.Export
             Text["BitrateMbps"] = Number(Values.BitrateMbps);
         }
 
-        internal string EffectiveBitrate => EffectiveCodec == VideoCodec.ProRes ? "36" : Text["BitrateMbps"];
+        internal string EffectiveBitrate => Values.Codec == VideoCodec.ProRes ? "36" : Text["BitrateMbps"];
 
         internal List<ExportFieldError> Errors()
         {
@@ -59,7 +52,7 @@ namespace OrbitRender.UI.Export
             if (!string.IsNullOrWhiteSpace(Text["RandomSeed"])
                 && !int.TryParse(Text["RandomSeed"], NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
                 errors.Add(new ExportFieldError("render-random-seed", "invalid-render-random-seed", -1));
-            var compatibility = ExportValidation.ContainerError(EffectiveCodec, Values.Container);
+            var compatibility = ExportValidation.ContainerError(Values.Codec, Values.Container);
             if (compatibility != null) errors.Add(new ExportFieldError("output-format", compatibility, -1));
             if (Values.CaptureAudio && (!Float(Text["AudioGainDb"], out var gain) || gain < RendererSettings.MinAudioGainDb || gain > RendererSettings.MaxAudioGainDb))
                 errors.Add(new ExportFieldError("AudioGainDb", "audio-gain-invalid"));
@@ -76,13 +69,13 @@ namespace OrbitRender.UI.Export
             var options = new RenderRequestOptions {
                 Preset = Preset, EndDelaySeconds = delay,
                 CaptureAudio = v.CaptureAudio, AudioGainDb = RendererSettings.ClampAudioGainDb(gain),
-                AudioCodec = AudioCodecCatalog.CompatibleSelection(v.AudioCodec, OutputFormat.Extension(v.Container, EffectiveCodec)),
+                AudioCodec = AudioCodecCatalog.CompatibleSelection(v.AudioCodec, OutputFormat.Extension(v.Container, v.Codec)),
                 ShowRenderPreview = v.ShowRenderPreview,
+                ShowCompletionScreen = v.ShowCompletionScreen,
                 BgaMode = v.BgaMode, ShowPlanetRings = v.ShowPlanetRings, ShowSongTitle = v.ShowSongTitle,
                 ShowCountdown = v.ShowCountdown, ShowResultText = v.ShowResultText, ShowHitJudgments = v.ShowHitJudgments,
                 ShowModOverlay = v.ShowModOverlay, ShowAllGameplayHud = v.ShowAllGameplayHud,
-                Encoding = v.Encoding, Encoder = EffectiveEncoder,
-                VideoCodec = EffectiveCodec, BitDepth = EffectiveBitDepth, HdrTest = HdrTest,
+                Encoding = v.Encoding, Encoder = v.Encoder, VideoCodec = v.Codec, BitDepth = v.BitDepth,
                 ProResProfile = v.ProResProfile, Container = v.Container, FileNameFormat = v.FileNameFormat,
                 OpenOutputFolder = v.OpenOutputFolder, TargetFps = int.Parse(Text["Fps"]), VideoFps = int.Parse(Text["VideoFps"])
             };
@@ -118,7 +111,7 @@ namespace OrbitRender.UI.Export
             int.TryParse(EffectiveBitrate, out var bitrate);
             var v = Values;
             return ExportFileName.Variables(new RenderProfile(width, height, fps, videoFps, bitrate, "",
-                videoCodec: EffectiveCodec, bitDepth: EffectiveBitDepth, container: v.Container, proResProfile: v.ProResProfile), v.BgaMode, now, id);
+                videoCodec: v.Codec, bitDepth: v.BitDepth, container: v.Container, proResProfile: v.ProResProfile), v.BgaMode, now, id);
         }
 
         internal static bool Float(string text, out float value)

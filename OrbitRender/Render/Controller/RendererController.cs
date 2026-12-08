@@ -174,7 +174,6 @@ namespace OrbitRender.Render.Controller
         private float audioGainDbForRun;
         private bool showPreviewForRun;
         private FrameBufferPolicy bufferPolicyForRun;
-        private bool hdrTestForRun;
         private string outputDirectoryForRun;
         // True when the caller passed this render's folder, rather than OrbitRender's own setting.
         private bool outputDirectoryChosenForRun;

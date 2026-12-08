@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -34,6 +35,7 @@ namespace OrbitRender.UI.Toolkit
         private static AssetBundle bundle;
         private static PanelSettings template;
         private static StyleSheet styles;
+        private static readonly Dictionary<string, VisualTreeAsset> exportTemplates = new Dictionary<string, VisualTreeAsset>();
         internal static Texture2D Logo { get; private set; }
         internal static Texture2D Folder { get; private set; }
 
@@ -50,6 +52,18 @@ namespace OrbitRender.UI.Toolkit
             Folder = bundle.LoadAsset<Texture2D>("Assets/Folder.png");
             if (template == null) throw new IOException("UI Toolkit panel asset is missing.");
             if (styles == null) throw new IOException("Overlay stylesheet is missing.");
+        }
+
+        internal static VisualTreeAsset ExportTemplate(string name)
+        {
+            Load();
+            if (!exportTemplates.TryGetValue(name, out var asset))
+            {
+                asset = bundle.LoadAsset<VisualTreeAsset>("Assets/" + name + ".uxml");
+                if (asset == null) throw new IOException("Missing UI bundle template: " + name);
+                exportTemplates.Add(name, asset);
+            }
+            return asset;
         }
 
         internal static UiRoot Create(string name, int sortingOrder)
@@ -76,7 +90,7 @@ namespace OrbitRender.UI.Toolkit
         internal static void Dispose()
         {
             if (bundle != null) bundle.Unload(false);
-            bundle = null; template = null; styles = null; Logo = Folder = null;
+            bundle = null; template = null; styles = null; exportTemplates.Clear(); Logo = Folder = null;
             UiIcons.Dispose();
         }
 

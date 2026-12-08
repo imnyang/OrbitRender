@@ -145,42 +145,6 @@ namespace OrbitRender.Render.Controller
             audioEncodedPath = Path.ChangeExtension(OutputPath, ".partial" + AudioCodecCatalog.IntermediateExtension(profile.AudioCodec));
             muxPath = Path.ChangeExtension(OutputPath, ".mux" + profile.ContainerExtension);
         }
-        private static UnityModManagerNet.UnityModManager.ModEntry FindInstalledHdrify() =>
-            UnityModManagerNet.UnityModManager.modEntries.FirstOrDefault(entry =>
-                entry.Info.Id == "HDRify"
-                && Version.TryParse(entry.Info.Version, out var version)
-                && version >= MinimumHdrifyVersion
-                && File.Exists(HdrifyShaderBundlePath(entry.Path)));
-
-        private static string HdrifyShaderBundlePath(string modPath)
-        {
-            var fileName = Application.platform == RuntimePlatform.OSXPlayer ? "hdrify-shaders-macos"
-                : Application.platform == RuntimePlatform.LinuxPlayer ? "hdrify-shaders-linux"
-                : "hdrify-shaders";
-            return Path.Combine(modPath, fileName);
-        }
-
-        private static readonly Version MinimumHdrifyVersion = new Version(1, 2, 2);
-        private static Shader standaloneHdrPqShader;
-
-        internal static bool HasHdrifyExportAssets => FindInstalledHdrify() != null;
-
-        private static Shader LoadStandalonePqShader(string modPath)
-        {
-            if (standaloneHdrPqShader) return standaloneHdrPqShader;
-
-            var bundle = AssetBundle.LoadFromFile(HdrifyShaderBundlePath(modPath));
-            if (!bundle) return null;
-            try
-            {
-                var material = bundle.LoadAsset<Material>("Assets/Highlights.mat");
-                if (material && material.passCount == 2 && material.shader.isSupported)
-                    standaloneHdrPqShader = material.shader;
-                return standaloneHdrPqShader;
-            }
-            finally { bundle.Unload(false); }
-        }
-
         private IEnumerator Run()
         {
             // Start at a frame boundary so setup cannot advance the captured timeline.
@@ -219,34 +183,6 @@ namespace OrbitRender.Render.Controller
             }
             if (GCS.d_oldConductor || GCS.d_webglConductor)
                 throw new InvalidOperationException("The installed conductor must use its standard DSP timing mode.");
-            float hdrPaperWhiteNits = 0f;
-            Shader hdrPqShader = null;
-            if (hdrTestForRun)
-            {
-                var hdrify = FindInstalledHdrify();
-                if (hdrify == null)
-                    throw new InvalidOperationException(Localization.Get("hdr-test-requires-hdrify"));
-
-                hdrPaperWhiteNits = 160f;
-                if (hdrify.Active)
-                {
-                    var main = hdrify.Assembly?.GetType("HDRify.Main");
-                    if (main?.GetMethod("GetExportPaperWhiteNits", Type.EmptyTypes)?.Invoke(null, null) is float paperWhite
-                        && paperWhite > 0f && !float.IsInfinity(paperWhite))
-                        hdrPaperWhiteNits = paperWhite;
-                    hdrPqShader = main?.GetMethod("GetExportPqShader", Type.EmptyTypes)?.Invoke(null, null) as Shader;
-                }
-                if (replayRequest != null || profile.VideoCodec != VideoCodec.H265 || profile.BitDepth != VideoBitDepth.Ten)
-                    throw new NotSupportedException("HDR test export requires a regular export with H.265 Main 10.");
-                if (!SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.ARGBHalf)
-                    || !SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.ARGB64)
-                    || !SystemInfo.SupportsTextureFormat(TextureFormat.RGBA64)
-                    || !SystemInfo.supportsAsyncGPUReadback)
-                    throw new NotSupportedException("HDR test export requires HDR textures and asynchronous GPU readback.");
-                if (!hdrPqShader) hdrPqShader = LoadStandalonePqShader(hdrify.Path);
-                if (!hdrPqShader || !hdrPqShader.isSupported)
-                    throw new InvalidOperationException("The HDRify PQ export shader could not be loaded.");
-            }
             AllocateOutputFiles();
             diagnosticStage = "saving game state and configuring capture";
             saved = new RenderGameState();
@@ -257,11 +193,14 @@ namespace OrbitRender.Render.Controller
             encoder = new FFmpegEncoder(FFmpegPath, partialPath, profile.Width, profile.Height,
                 profile.VideoFps, profile.BitrateMbps, profile.FfmpegPreset, !captureAudioForRun,
                 profile.FfmpegCodec, profile.PixelFormat,
-                hdrTestForRun ? RawVideoPixelFormat.Rgba64Pq
-                    : profile.VideoCodec == VideoCodec.ProRes && ProResProfiles.HasAlpha(profile.ProResProfile)
-                        ? RawVideoPixelFormat.Rgba32 : FrameCapture.SelectRawPixelFormat(),
+                profile.VideoCodec == VideoCodec.ProRes && ProResProfiles.HasAlpha(profile.ProResProfile)
+                    ? RawVideoPixelFormat.Rgba32 : FrameCapture.SelectRawPixelFormat(),
                 bufferPolicy: bufferPolicyForRun,
-                proResProfile: profile.ProResProfile, bitrateKbps: profile.BitrateKbps);
+                proResProfile: profile.ProResProfile, bitrateKbps: profile.BitrateKbps,
+                flipInputOnGpu: profile.FfmpegCodec == "h264_nvenc"
+                    && SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Direct3D11
+                    && SystemInfo.supportsAsyncGPUReadback
+                    && Environment.GetEnvironmentVariable("ORBITRENDER_GPU_FLIP") == "1");
             if (editor != null)
             {
                 Main.Entry.Logger.Log("[Render] Preparing editor render: playMode=" + editor.playMode
@@ -377,7 +316,7 @@ namespace OrbitRender.Render.Controller
             var renderCanvases = showGameplayHudForRun
                 ? defaultText.CaptureCanvases.Concat(TUFReplayRenderer.Replay.ReplayHitErrorMeter.CaptureCanvases())
                 : defaultText.CaptureCanvases;
-            capture = new FrameCapture(encoder, profile.Width, profile.Height, renderCanvases, showModOverlayForRun || showGameplayHudForRun, showGameplayHudForRun, replayDriver, hdrPqShader, hdrPaperWhiteNits);
+            capture = new FrameCapture(encoder, profile.Width, profile.Height, renderCanvases, showModOverlayForRun || showGameplayHudForRun, showGameplayHudForRun, replayDriver);
             encoder.Check();
             if (!showPlanetRingsForRun)
             {
@@ -671,9 +610,6 @@ namespace OrbitRender.Render.Controller
                 TotalRenderSeconds, GameFrameSeconds, ReadbackWaitSeconds, ReadbackLatencySeconds, ReadbackCopySeconds,
                 PeakPendingReadbacks, EncoderWriteSeconds, PeakEncoderQueueDepth, WrittenFrames,
                 AudioCaptureSeconds, FinalizationSeconds, encoder.RawPixelFormat.ToString(), OutputPath));
-            if (encoder.IsHdr)
-                Main.Entry.Logger.Log(FormattableString.Invariant(
-                    $"[Render] HDR reference white {hdrPaperWhiteNits:F1} nits | GPU PQ conversion."));
             if (latePlaySoundSchedules > 0)
                 Main.Entry.Logger.Log("[Render] Adjusted " + latePlaySoundSchedules
                     + " late Play Sound Effect schedule(s) to the next captured audio sample.");
@@ -694,6 +630,7 @@ namespace OrbitRender.Render.Controller
                 progressUiTicks / (double)System.Diagnostics.Stopwatch.Frequency,
                 capture.EncoderBufferWaitSeconds,
                 encoder.RepeatedFrames, peakWorkingSetBytes / (1024.0 * 1024.0)));
+            Main.Entry.Logger.Log("[Render] Camera bind writes by property: " + capture.BindWriteDetails);
             if (openOutputFolderForRun) OpenOutputFolder();
         }
 

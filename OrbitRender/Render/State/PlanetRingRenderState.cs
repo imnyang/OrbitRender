@@ -48,8 +48,8 @@ namespace OrbitRender.Render.State
         private static readonly Func<object, object> GetRing = CreateFieldGetter(RingField);
         private static readonly Func<object, object> GetRingComponent = CreateFieldGetter(RingComponentField);
         private static readonly Func<object, object> GetRingLine = CreateFieldGetter(RingLineField);
-        private static readonly Func<object, object> GetRingColor = CreatePropertyGetter(RingColorProperty);
-        private static readonly Action<object, object> SetRingColor = CreatePropertySetter(RingColorProperty);
+        private static readonly Func<object, Color> GetRingColor = CreateColorPropertyGetter(RingColorProperty);
+        private static readonly Action<object, Color> SetRingColor = CreateColorPropertySetter(RingColorProperty);
 
         private static Func<object, object> CreateFieldGetter(FieldInfo field)
         {
@@ -61,25 +61,24 @@ namespace OrbitRender.Render.State
             return Expression.Lambda<Func<object, object>>(body, target).Compile();
         }
 
-        private static Func<object, object> CreatePropertyGetter(PropertyInfo property)
+        private static Func<object, Color> CreateColorPropertyGetter(PropertyInfo property)
         {
-            if (property == null || !property.CanRead) return null;
+            if (property == null || !property.CanRead || property.PropertyType != typeof(Color)) return null;
             var target = Expression.Parameter(typeof(object), "target");
             var instance = Expression.Convert(target, property.DeclaringType);
             var access = Expression.Property(instance, property);
-            var body = Expression.Convert(access, typeof(object));
-            return Expression.Lambda<Func<object, object>>(body, target).Compile();
+            return Expression.Lambda<Func<object, Color>>(access, target).Compile();
         }
 
-        private static Action<object, object> CreatePropertySetter(PropertyInfo property)
+        private static Action<object, Color> CreateColorPropertySetter(PropertyInfo property)
         {
-            if (property == null || !property.CanWrite) return null;
+            if (property == null || !property.CanWrite || property.PropertyType != typeof(Color)) return null;
             var target = Expression.Parameter(typeof(object), "target");
-            var value = Expression.Parameter(typeof(object), "value");
+            var value = Expression.Parameter(typeof(Color), "value");
             var instance = Expression.Convert(target, property.DeclaringType);
             var access = Expression.Property(instance, property);
-            var assign = Expression.Assign(access, Expression.Convert(value, property.PropertyType));
-            return Expression.Lambda<Action<object, object>>(assign, target, value).Compile();
+            var assign = Expression.Assign(access, value);
+            return Expression.Lambda<Action<object, Color>>(assign, target, value).Compile();
         }
 
         private readonly List<PlanetRenderer> planets = new List<PlanetRenderer>();
@@ -164,7 +163,7 @@ namespace OrbitRender.Render.State
             {
                 try
                 {
-                    snapshot.Color = (Color)GetRingColor(component);
+                    snapshot.Color = GetRingColor(component);
                     snapshot.HasColor = SetRingColor != null;
                 }
                 catch
@@ -206,8 +205,8 @@ namespace OrbitRender.Render.State
                 if (!snapshot.HasColor || snapshot.Component == null) continue;
                 try
                 {
-                    var color = (Color)GetRingColor(snapshot.Component);
-                    SetRingColor(snapshot.Component, Transparent(color));
+                    var color = GetRingColor(snapshot.Component);
+                    if (color.a != 0f) SetRingColor(snapshot.Component, Transparent(color));
                 }
                 catch { /* An optional ring implementation changed or vanished. */ }
             }

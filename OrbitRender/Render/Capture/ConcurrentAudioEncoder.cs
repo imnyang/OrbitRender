@@ -16,7 +16,9 @@ namespace OrbitRender.Render.Capture
         private readonly Task<string> errors;
         private readonly Stream input;
         private const int BlockBytes = 64 * 1024;
-        private readonly BlockingCollection<byte[]> pending = new BlockingCollection<byte[]>(32);
+        private readonly BlockingCollection<(byte[] Bytes, int Length)> pending =
+            new BlockingCollection<(byte[], int)>(32);
+        private readonly ConcurrentQueue<byte[]> freeBlocks = new ConcurrentQueue<byte[]>();
         private readonly Task writer;
         private bool inputClosed;
         private bool disposed;
@@ -73,10 +75,19 @@ namespace OrbitRender.Render.Capture
             {
                 // Capture reuses its buffer immediately; the writer owns this copy.
                 int length = Math.Min(BlockBytes, count - offset);
-                var block = new byte[length];
-                Buffer.BlockCopy(bytes, offset, block, 0, length);
-                if (!pending.TryAdd(block))
-                    throw new IOException("Concurrent audio encoder fell behind; use the WAV instead.");
+                if (!freeBlocks.TryDequeue(out var block)) block = new byte[BlockBytes];
+                bool queued = false;
+                try
+                {
+                    Buffer.BlockCopy(bytes, offset, block, 0, length);
+                    queued = pending.TryAdd((block, length));
+                    if (!queued)
+                        throw new IOException("Concurrent audio encoder fell behind; use the WAV instead.");
+                }
+                finally
+                {
+                    if (!queued) freeBlocks.Enqueue(block);
+                }
                 offset += length;
             }
         }
@@ -86,7 +97,10 @@ namespace OrbitRender.Render.Capture
             try
             {
                 foreach (var block in pending.GetConsumingEnumerable())
-                    input.Write(block, 0, block.Length);
+                {
+                    try { input.Write(block.Bytes, 0, block.Length); }
+                    finally { freeBlocks.Enqueue(block.Bytes); }
+                }
             }
             finally { input.Close(); }
         }

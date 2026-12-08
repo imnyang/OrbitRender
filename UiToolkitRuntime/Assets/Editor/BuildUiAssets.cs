@@ -8,6 +8,17 @@ public static class BuildUiAssets
     public static void Build()
     {
         const string panelPath = "Assets/OrbitPanel.asset";
+        var templates = new[] { "Assets/ExportSidebar.uxml", "Assets/ExportSection.uxml", "Assets/ExportBottomBar.uxml" };
+        foreach (var path in templates)
+        {
+            var asset = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(path);
+            if (asset == null || asset.importedWithErrors)
+                throw new InvalidOperationException("Could not import the export template " + path);
+        }
+        var assets = new[] { panelPath, "Assets/Overlay.uss", "Assets/Logo.png", "Assets/Folder.png" };
+        var bundleAssets = new string[assets.Length + templates.Length];
+        assets.CopyTo(bundleAssets, 0);
+        templates.CopyTo(bundleAssets, assets.Length);
         var panel = AssetDatabase.LoadAssetAtPath<PanelSettings>(panelPath);
         if (panel == null || panel.themeStyleSheet == null)
             throw new InvalidOperationException("The UI Toolkit panel or its runtime theme could not be loaded.");
@@ -23,7 +34,7 @@ public static class BuildUiAssets
             var folder = Path.Combine(output, names[i]);
             Directory.CreateDirectory(folder);
             var manifest = BuildPipeline.BuildAssetBundles(folder, new[] {
-                new AssetBundleBuild { assetBundleName = "ui.bundle", assetNames = new[] { panelPath, "Assets/Overlay.uss", "Assets/Logo.png", "Assets/Folder.png" } }
+                new AssetBundleBuild { assetBundleName = "ui.bundle", assetNames = bundleAssets }
             }, BuildAssetBundleOptions.ChunkBasedCompression, targets[i]);
             if (manifest == null) throw new InvalidOperationException("UI Toolkit asset bundle failed: " + names[i]);
         }

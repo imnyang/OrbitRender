@@ -13,7 +13,8 @@ namespace OrbitRender.Render.Controller
             if (frameBytes <= 0) throw new ArgumentOutOfRangeException(nameof(frameBytes));
             long budget = (policy == FrameBufferPolicy.LowMemory ? 64L
                 : policy == FrameBufferPolicy.Throughput ? 512L : 256L) * 1024 * 1024;
-            return (int)Math.Max(1L, Math.Min(16L, budget / frameBytes));
+            int maxBuffers = policy == FrameBufferPolicy.Throughput ? 32 : 16;
+            return (int)Math.Max(1L, Math.Min(maxBuffers, budget / frameBytes));
         }
 
         internal static long VideoBytes(double seconds, int width, int height, int fps, int bitrate, VideoCodec codec,

@@ -152,6 +152,7 @@ namespace OrbitRender.Core.Settings
 
         [Draw("Show render preview", DrawType.Toggle)]
         public bool ShowRenderPreview = true;
+        public bool ShowCompletionScreen = true;
 
 
         [Draw(DrawType.Ignore)]
@@ -339,6 +340,7 @@ namespace OrbitRender.Core.Settings
             AudioGainDb = 0f;
             AudioCodec = AudioCodec.AAC;
             ShowRenderPreview = true;
+            ShowCompletionScreen = true;
             BufferPolicy = FrameBufferPolicy.Balanced;
             BgaMode = false;
             ShowPlanetRings = true;

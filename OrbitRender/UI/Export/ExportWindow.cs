@@ -18,7 +18,7 @@ namespace OrbitRender.UI.Export
         private static readonly HashSet<string> collapsed = new HashSet<string>();
 
         internal UiRoot Ui { get; private set; }
-        private VisualElement root, sidebar;
+        private VisualElement root, sidebar, bottomBar;
         private ExportOverlaySession session;
         private Action pending;
         private int openedFrame;
@@ -31,7 +31,7 @@ namespace OrbitRender.UI.Export
         private Button queueClose;
         private int queueRevision;
 
-        internal bool PointerOverWindow => ContainsPointer(sidebar) || ContainsPointer(queueWindow);
+        internal bool PointerOverWindow => ContainsPointer(sidebar) || ContainsPointer(bottomBar) || ContainsPointer(queueWindow);
 
         private static bool ContainsPointer(VisualElement element) => element?.panel != null
             && element.worldBound.Contains(RuntimePanelUtils.ScreenToPanel(element.panel,
@@ -41,6 +41,8 @@ namespace OrbitRender.UI.Export
         {
             Ui = ui; root = ui.Root;
             root.AddToClassList("overlay");
+            root.RegisterCallback<GeometryChangedEvent>(e =>
+                root.EnableInClassList("export-compact", e.newRect.width < 760f));
             session = new ExportOverlaySession(editor,
                 options => pending = () => RendererController.Instance?.StartRender(options),
                 () => pending = () => RendererController.Instance?.StartRenderQueue(),
@@ -75,24 +77,18 @@ namespace OrbitRender.UI.Export
             var view = session.View();
             root.Clear();
             root.pickingMode = PickingMode.Ignore;
-            var card = UiToolkit.Div("sidebar"); sidebar = card;
-            root.Add(card);
+            UiToolkit.ExportTemplate("ExportSidebar").CloneTree(root);
+            sidebar = root.Q("export-sidebar");
+            sidebar.RemoveFromClassList("orbit");
+            sidebar.Q<Image>("sidebar-logo").image = UiToolkit.Logo;
+            BindTab(sidebar.Q<Button>("tab-basic"), view, 0);
+            BindTab(sidebar.Q<Button>("tab-game"), view, 1);
 
-            var header = UiToolkit.Div("header"); card.Add(header);
-            if (UiToolkit.Logo != null) header.Add(new Image { image = UiToolkit.Logo, scaleMode = ScaleMode.ScaleToFit }.With("logo"));
-            header.Add(UiToolkit.Text("OrbitRender", "brand"));
+            var content = UiToolkit.Div("export-main").WithPicking(PickingMode.Ignore);
+            content.Add(UiToolkit.Div("viewport").WithPicking(PickingMode.Ignore));
+            root.Add(content);
 
-            var tabBar = UiToolkit.Div("tab-bar"); card.Add(tabBar);
-            var tabs = UiToolkit.Div("tabs"); tabBar.Add(tabs);
-            for (var i = 0; i < view.tabs.Length; i++)
-            {
-                var index = i;
-                var tab = new Button(() => Send(new { action = ExportActions.Tab, value = index })) { text = view.tabs[i] };
-                if (i == view.tab) tab.AddToClassList("selected");
-                tabs.Add(tab);
-            }
-
-            var scroll = new ScrollView(); scroll.AddToClassList("fields"); card.Add(scroll);
+            var scroll = sidebar.Q<ScrollView>("sidebar-fields");
             VisualElement section = null;
             string lastSection = null;
             for (var i = 0; i < view.controls.Length; i++)
@@ -109,37 +105,33 @@ namespace OrbitRender.UI.Export
                 AddControl(section, control);
             }
             actionSignature = view.actions[0].action;
-            if (view.tab == 0)
-            {
-                var output = Section(scroll, view.sectionLabels[3]);
-                foreach (var control in view.footer)
-                    if (control.kind == "note" || control.kind == "toggle") AddControl(output, control);
-                if (view.footer.Any(field => !string.IsNullOrEmpty(field.error)))
-                    scroll.schedule.Execute(() => scroll.ScrollTo(output));
-            }
-            DrawActionFooter(card, view);
-            root.Add(UiToolkit.Div("viewport").WithPicking(PickingMode.Ignore));
+            DrawBottomBar(content, view);
         }
 
         private static ExportControl Find(ExportControl[] controls, string key) => controls.FirstOrDefault(c => c.key == key);
 
-        // Collapsible group. Collapsed groups stay collapsed across redraws.
+        private void BindTab(Button button, ExportView view, int index)
+        {
+            button.text = view.tabs[index];
+            button.EnableInClassList("selected", view.tab == index);
+            button.clicked += () => Send(new { action = ExportActions.Tab, value = index });
+        }
+
         private static VisualElement Section(VisualElement parent, string title)
         {
-            var section = UiToolkit.Div("section"); parent.Add(section);
-            if (collapsed.Contains(title)) section.AddToClassList("collapsed");
-            var header = new Button(() => {
-                if (section.ClassListContains("collapsed")) { section.RemoveFromClassList("collapsed"); collapsed.Remove(title); }
-                else { section.AddToClassList("collapsed"); collapsed.Add(title); }
-            }) { text = title };
-            header.AddToClassList("section-header");
-            section.Add(header);
-            var chevron = UiToolkit.Div("section-chevron");
-            chevron.style.backgroundImage = new StyleBackground(UiIcons.Down);
-            chevron.pickingMode = PickingMode.Ignore;
-            header.Add(chevron);
-            var content = UiToolkit.Div("section-content"); section.Add(content);
-            return content;
+            var section = UiToolkit.ExportTemplate("ExportSection").Instantiate().Q("export-section");
+            section.RemoveFromClassList("orbit");
+            parent.Add(section);
+            section.EnableInClassList("collapsed", collapsed.Contains(title));
+            var header = section.Q<Button>("section-toggle");
+            header.text = title;
+            header.clicked += () =>
+            {
+                if (!collapsed.Add(title)) collapsed.Remove(title);
+                section.EnableInClassList("collapsed", collapsed.Contains(title));
+            };
+            section.Q("section-arrow").style.backgroundImage = new StyleBackground(UiIcons.Down);
+            return section.Q("section-fields");
         }
 
         private void OpenQueue()
@@ -255,51 +247,72 @@ namespace OrbitRender.UI.Export
             if (item.canOpen) buttons.Add(QueueButton(view.queueLabels[3], ExportActions.QueueOpen, id: item.id));
         }
 
-        private void DrawOutputFooters(VisualElement footer, ExportView view)
+        private void DrawBottomBar(VisualElement parent, ExportView view)
         {
-            var folder = Find(view.footer, "OutputDirectory"); var browse = Find(view.footer, "browse-output");
-            var name = Find(view.footer, "FileNameFormat"); var container = Find(view.footer, "Container");
-            var folderRow = FooterRow(footer);
-            if (folder != null)
-            {
-                var field = UiToolkit.Div("footer-field");
-                if (UiToolkit.Folder != null)
-                    field.Add(new Image { image = UiToolkit.Folder, scaleMode = ScaleMode.ScaleToFit }.With("footer-icon"));
-                field.Add(BoundText(folder, "footer-text"));
-                folderRow.Add(field);
-            }
-            if (browse != null) folderRow.Add(ActionButton(browse.label, browse.action, browse.disabled).With("footer-button"));
-            AddError(footer, folder);
-            var nameRow = FooterRow(footer);
-            if (name != null) nameRow.Add(BoundText(name, "footer-input"));
-            if (container != null) nameRow.Add(SelectField(container).With("footer-select"));
-            AddError(footer, name); AddError(footer, container);
-        }
+            UiToolkit.ExportTemplate("ExportBottomBar").CloneTree(parent);
+            bottomBar = parent.Q("export-bottom-bar");
 
-        private void DrawActionFooter(VisualElement card, ExportView view)
-        {
-            var footer = Footer(card);
-            if (view.tab == 0) DrawOutputFooters(footer, view);
-            if (!view.messageIsError && !string.IsNullOrEmpty(view.message)) footer.Add(UiToolkit.Text(view.message, "message"));
-            var top = FooterRow(footer);
+            var folder = Find(view.footer, "OutputDirectory");
+            var name = Find(view.footer, "FileNameFormat");
+            var container = Find(view.footer, "Container");
+            var browse = Find(view.footer, "browse-output");
+            var folderInput = bottomBar.Q<TextField>("OutputDirectory");
+            BindText(folderInput, folder);
+            folderInput.tooltip = Localization.Get("output-folder-default-help");
+            BindText(bottomBar.Q<TextField>("FileNameFormat"), name);
+            bottomBar.Q<Image>("folder-icon").image = UiToolkit.Folder;
+            var containerSlot = bottomBar.Q("container-slot");
+            containerSlot.Clear();
+            containerSlot.Add(SelectField(container));
+
+            RefreshBottomBarSummary(view);
+
             var render = view.actions[0];
-            top.Add(ActionButton(render.label, render.action, render.disabled).With("primary"));
-            top.Add(UiToolkit.Button(Localization.Get("queue-open-window"), OpenQueue));
-            var bottom = FooterRow(footer);
-            if (view.tab != 0)
-                bottom.Add(ActionButton(view.actions[1].label, view.actions[1].action, view.actions[1].disabled));
-            bottom.Add(new Button(UiToolkitOverlay.Close) { text = view.closeLabel });
+            var preset = view.actions[1];
+            BindBarButton("browse-output", browse.label, () => Send(new { action = browse.action }), browse.disabled);
+            BindBarButton("render", render.label, () => Send(new { action = render.action }), render.disabled);
+            BindBarButton("open-queue", Localization.Get("queue-open-window"), OpenQueue);
+            BindBarButton("save-preset", preset.label, OpenPresetModal, preset.disabled);
+            BindBarButton("cancel", view.closeLabel, UiToolkitOverlay.Close);
         }
 
-        private static VisualElement Footer(VisualElement card) { var footer = UiToolkit.Div("footer"); card.Add(footer); return footer; }
-        private static VisualElement FooterRow(VisualElement footer) { var row = UiToolkit.Div("footer-row"); footer.Add(row); return row; }
+        private void BindBarButton(string name, string label, Action action, bool disabled = false)
+        {
+            var button = bottomBar.Q<Button>(name);
+            button.text = label;
+            button.SetEnabled(!disabled);
+            button.clicked += action;
+        }
+
+        private void RefreshBottomBarSummary(ExportView view)
+        {
+            SetBarLabel("folder-error", Find(view.footer, "OutputDirectory").error);
+            SetBarLabel("filename-error", Find(view.footer, "FileNameFormat").error);
+            SetBarLabel("container-error", Find(view.footer, "Container").error);
+            SetBarLabel("filename-preview", Find(view.footer, "filename-preview")?.label);
+            SetBarLabel("storage-summary", Find(view.footer, "storage")?.label);
+            SetBarLabel("export-message", view.messageIsError ? null : view.message);
+        }
+
+        private void SetBarLabel(string name, string message)
+        {
+            var label = bottomBar.Q<Label>(name);
+            label.text = message ?? "";
+            label.style.display = string.IsNullOrEmpty(message) ? DisplayStyle.None : DisplayStyle.Flex;
+        }
 
         private TextField BoundText(ExportControl control, string className)
         {
-            var field = new TextField { value = Convert.ToString(control.value) ?? "", name = control.key };
+            var field = new TextField { name = control.key };
             field.AddToClassList(className);
-            field.RegisterValueChangedCallback(e => Edit(control.key, e.newValue));
+            BindText(field, control);
             return field;
+        }
+
+        private void BindText(TextField field, ExportControl control)
+        {
+            field.SetValueWithoutNotify(Convert.ToString(control.value) ?? "");
+            field.RegisterValueChangedCallback(e => Edit(control.key, e.newValue));
         }
 
         private static void AddError(VisualElement parent, ExportControl control)
@@ -461,12 +474,11 @@ namespace OrbitRender.UI.Export
             if (key.StartsWith("Audio") || key == "CaptureAudio" || key.StartsWith("audio-")) return view.sectionLabels[2];
             if (key == "Width" || key == "Height" || key == "Fps" || key == "VideoFps" || key == "BitrateMbps" || key == "preset-output"
                 || key == "EncoderChoice" || key == "encoder-state" || key == "refresh-encoders" || key == "ProResProfile"
-                || key == "prores-profile-note" || key == "Encoding" || key == "BitDepth"
-                || key == "HdrTest" || key.StartsWith("hdr-test-")) return view.sectionLabels[1];
+                || key == "prores-profile-note" || key == "Encoding" || key == "BitDepth") return view.sectionLabels[1];
             if (key == "OutputDirectory" || key == "browse-output" || key == "output-folder-help" || key == "storage"
                 || key == "FileNameFormat" || key == "Container" || key == "filename-preview") return view.sectionLabels[3];
             if (key == "recover-audio") return view.sectionLabels[9];
-            if (key == "ShowRenderPreview" || key == "OpenOutputFolder") return view.sectionLabels[6];
+            if (key == "ShowRenderPreview" || key == "ShowCompletionScreen" || key == "OpenOutputFolder") return view.sectionLabels[6];
             return view.tabs[view.tab];
         }
 
@@ -519,12 +531,12 @@ namespace OrbitRender.UI.Export
                 var view = session.View();
                 var encoder = view.controls.FirstOrDefault(c => c.key == "EncoderChoice");
                 var signature = encoder == null ? "" : string.Join("|", encoder.options.Select(o => o.id));
-                if (Find(view.controls, "hdr-test-note") != null) signature += "|hdrify-unavailable";
                 if (encoderSignature != signature || actionSignature != view.actions[0].action)
                 {
                     encoderSignature = signature; Draw();
                     if (queueUi != null) DrawQueue();
                 }
+                else RefreshBottomBarSummary(view);
             }
             if (Time.frameCount > openedFrame && (Input.GetKeyDown(KeyCode.Escape) || Main.Settings.IsExportHotkeyDown()))
                 UiToolkitOverlay.Close();

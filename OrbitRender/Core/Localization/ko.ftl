@@ -52,6 +52,7 @@ preview-audio = 소리 미리 듣기
 stop-audio-preview = 소리 미리 듣기 중지
 loading-audio-preview = 오디오 불러오는 중... (클릭하여 취소)
 show-render-preview = 렌더 중 미리보기 표시
+show-completion-screen = 렌더 완료 화면 표시
 bga-mode-hide-tiles-planets-hit-sounds = BGA 모드 (타일, 행성 및 타격음 숨기기)
 open-output-folder-after-render = 렌더 후 출력 폴더 열기
 show-planet-rings = 행성 고리 표시
@@ -292,8 +293,6 @@ field-ffv1-container = FFV1은 MKV가 필요합니다. 출력 형식을 바꿔�
 lossless = 무손실
 field-ts-container = MPEG-TS는 H.264 또는 H.265가 필요합니다. 코덱이나 출력 형식을 바꿔주세요.
 
-export-save-default = 기본 설정으로 저장
-export-defaults-saved = 기본 설정을 저장했습니다.
 audio-gain-invalid = 볼륨은 -60부터 12 dB까지 입력하세요.
 export-queue-empty = 등록된 렌더 작업이 없습니다.
 export-section-video = 영상
@@ -312,7 +311,3 @@ export-err-queue-changed = 작업 목록이 변경되었습니다.
 export-planet-override = 렌더용 행성 색상 지정
 export-planet-fire = 불 행성
 export-planet-ice = 얼음 행성
-
-hdr-test = HDR 테스트 내보내기
-hdr-test-requires-hdrify = 이 플랫폼용 셰이더 번들이 포함된 HDRify를 설치하세요.
-hdr-test-encoder = H.265 Main 10 · PQ

@@ -48,7 +48,7 @@ namespace OrbitRender.UI.Export
             try
             {
                 footer.Add(Note("filename-preview", Localization.Format("export-filename-preview",
-                    OutputFormat.FileName(v.FileNameFormat, draft.FilenameVariables(filenameTime, filenameId)) + OutputFormat.Extension(v.Container, draft.EffectiveCodec))));
+                    OutputFormat.FileName(v.FileNameFormat, draft.FilenameVariables(filenameTime, filenameId)) + OutputFormat.Extension(v.Container, v.Codec))));
             }
             catch (FormatException error)
             {
@@ -76,7 +76,7 @@ namespace OrbitRender.UI.Export
                 controls = controls.ToArray(), footer = footer.ToArray(),
                 actions = new[] {
                     selection ? Button(ExportActions.RenderSelection, L("export-video-selection"), busy) : Button(ExportActions.RenderFull, L("export-video"), busy),
-                    Button(ExportActions.SaveDefault, L("export-save-default"), busy) },
+                    Button(ExportActions.PresetSave, L("user-preset-save-title"), busy) },
                 queueLabels = new[] { L("queue-up"), L("queue-down"), L("queue-remove"), L("completion-open-video") },
                 queue = queueWindow ? queue.Items.Select((item, index) => {
                     if (!queueIds.ContainsKey(item)) queueIds[item] = Guid.NewGuid().ToString("N");
@@ -103,15 +103,15 @@ namespace OrbitRender.UI.Export
                 .Concat(UserRenderPresets.Items(Main.Settings).Where(p => p != null).Select(p => new ExportOption("user:" + p.Name, "Preset · " + p.Name))).ToArray();
             fields.Add(Select("Preset", L("preset"), selectedPreset ?? "builtin:" + draft.Preset, presets));
             fields.Add(Text("Width", L("width"))); fields.Add(Text("Height", L("height")));
-            if (draft.EffectiveCodec != VideoCodec.ProRes) fields.Add(Text("BitrateMbps", L("bitrate") + " (Mbps)"));
+            if (v.Codec != VideoCodec.ProRes) fields.Add(Text("BitrateMbps", L("bitrate") + " (Mbps)"));
             fields.Add(Text("Fps", L("ingame-fps"))); fields.Add(Text("VideoFps", L("video-fps")));
             VideoEncodingControls(fields);
             fields.Add(Toggle("CaptureAudio", L("capture-audio")));
             if (v.CaptureAudio)
             {
                 fields.Add(Select("AudioCodec", L("audio-codec"),
-                    (int)AudioCodecCatalog.CompatibleSelection(v.AudioCodec, OutputFormat.Extension(v.Container, draft.EffectiveCodec)),
-                    ExportChoices.AudioChoices(v.Container, draft.EffectiveCodec).Select(c => Option((int)c, ExportChoices.AudioCodecLabel(c))).ToArray()));
+                    (int)AudioCodecCatalog.CompatibleSelection(v.AudioCodec, OutputFormat.Extension(v.Container, v.Codec)),
+                    ExportChoices.AudioChoices(v.Container, v.Codec).Select(c => Option((int)c, ExportChoices.AudioCodecLabel(c))).ToArray()));
                 fields.Add(Text("AudioGainDb", L("audio-volume-db")));
                 fields.Add(new ExportControl { key = "AudioGainSlider", kind = "slider", label = L("audio-volume-db"), value = v.AudioGainDb,
                     min = RendererSettings.MinAudioGainDb, max = RendererSettings.MaxAudioGainDb });
@@ -125,7 +125,6 @@ namespace OrbitRender.UI.Export
         {
             fields.Add(new ExportControl { key = "OutputDirectory", kind = "text", label = L("output-folder"), value = Main.Settings.OutputDirectory ?? "" });
             fields.Add(Button(ExportActions.BrowseOutput, L("browse")));
-            fields.Add(Note("output-folder-help", L("output-folder-default-help")));
             fields.Add(Note("storage", StorageEstimate()));
         }
 
@@ -157,21 +156,16 @@ namespace OrbitRender.UI.Export
         private void RenderingControls(List<ExportControl> fields)
         {
             fields.Add(Toggle("ShowRenderPreview", L("show-render-preview")));
+            fields.Add(Toggle("ShowCompletionScreen", L("show-completion-screen")));
             fields.Add(Toggle("OpenOutputFolder", L("open-output-folder-after-render")));
         }
 
         private void VideoEncodingControls(List<ExportControl> fields)
         {
             var v = draft.Values;
-            bool hdrifyAvailable = RendererController.HasHdrifyExportAssets;
-            fields.Add(new ExportControl {
-                key = "HdrTest", kind = "toggle", label = L("hdr-test"), value = draft.HdrTest,
-                disabled = !hdrifyAvailable && !draft.HdrTest
-            });
-            if (!hdrifyAvailable) fields.Add(Note("hdr-test-note", L("hdr-test-requires-hdrify")));
-            var available = ExportChoices.AvailableEncoders(draft.EffectiveBitDepth, v.Container, v.ProResProfile);
-            var choices = available.Choices.Where(choice => !draft.HdrTest || choice.Codec == VideoCodec.H265).ToArray();
-            var selected = new EncoderAvailability.Choice(draft.EffectiveCodec, draft.EffectiveEncoder);
+            var available = ExportChoices.AvailableEncoders(v.BitDepth, v.Container, v.ProResProfile);
+            var choices = available.Choices;
+            var selected = new EncoderAvailability.Choice(v.Codec, v.Encoder);
             // Preserve the saved selection while asynchronous probes complete.
             if (!choices.Any(choice => choice.Codec == selected.Codec && choice.Encoder == selected.Encoder))
                 choices = new[] { selected }.Concat(choices).ToArray();
@@ -187,8 +181,7 @@ namespace OrbitRender.UI.Export
             if (selected.Codec != VideoCodec.ProRes && selected.Codec != VideoCodec.FFV1)
             {
                 fields.Add(Select("Encoding", L("encoding-speed"), (int)v.Encoding, new[] { Option(0, L("maximum")), Option(1, L("balanced")), Option(2, L("quality")) }));
-                if (draft.HdrTest) fields.Add(Note("hdr-test-encoder", L("hdr-test-encoder")));
-                else fields.Add(Select("BitDepth", L("video-bit-depth"), (int)v.BitDepth, new[] { Option(0, "8-bit"), Option(1, "10-bit") }));
+                fields.Add(Select("BitDepth", L("video-bit-depth"), (int)v.BitDepth, new[] { Option(0, "8-bit"), Option(1, "10-bit") }));
             }
         }
 
@@ -225,15 +218,14 @@ namespace OrbitRender.UI.Export
             var seconds = Math.Max(0, chart[chart.Length - 1].entryTime) / pitch + Math.Max(0, delay) + 5;
             if (conductor != null && conductor.song != null && conductor.song.clip != null)
                 seconds = Math.Max(seconds, conductor.song.clip.length / pitch + Math.Max(0, delay) + 5);
-            var result = StorageLine("storage-estimate", seconds, seconds, width, height, fps, bitrate, available);
             var tiles = SelectedTiles();
             var selected = tiles.Length >= 2 ? chart.Where(f => f.seqID >= tiles[0] && f.seqID <= tiles[tiles.Length - 1]).ToArray() : new scrFloor[0];
             if (selected.Length >= 2)
             {
                 var duration = Math.Max(1d / fps, (selected[selected.Length - 1].entryTime - selected[0].entryTime) / pitch);
-                result += "\n" + StorageLine("storage-selection", duration, Math.Max(0, selected[selected.Length - 1].entryTime) / pitch + 5, width, height, fps, bitrate, available);
+                return StorageLine("storage-selection", duration, Math.Max(0, selected[selected.Length - 1].entryTime) / pitch + 5, width, height, fps, bitrate, available);
             }
-            return result + "\n" + L(draft.Values.Codec == VideoCodec.ProRes ? "storage-prores-note" : draft.Values.Codec == VideoCodec.FFV1 ? "storage-ffv1-note" : "storage-estimate-note");
+            return StorageLine("storage-estimate", seconds, seconds, width, height, fps, bitrate, available);
         }
 
         private string StorageLine(string key, double seconds, double audioSeconds, int width, int height, int fps, int bitrate, string available)

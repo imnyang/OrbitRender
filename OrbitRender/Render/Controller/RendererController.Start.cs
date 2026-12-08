@@ -94,10 +94,10 @@ namespace OrbitRender.Render.Controller
             var chosenOutputDirectory = requestOptions?.OutputDirectory ?? activeRpcJob?.Options?.OutputDirectory;
             outputDirectoryChosenForRun = chosenOutputDirectory != null;
             outputDirectoryForRun = chosenOutputDirectory ?? settings.ResolveOutputDirectory();
-            noPreviewForRun = requestOptions?.NoPreview ?? activeRpcJob?.Options?.NoPreview ?? false;
+            noPreviewForRun = requestOptions?.NoPreview ?? activeRpcJob?.Options?.NoPreview
+                ?? !(requestOptions?.ShowCompletionScreen ?? settings.ShowCompletionScreen);
             showPreviewForRun = requestOptions?.ShowRenderPreview ?? settings.ShowRenderPreview;
-            bufferPolicyForRun = requestOptions?.BufferPolicy ?? FrameBufferPolicy.Balanced;
-            hdrTestForRun = requestOptions?.HdrTest == true;
+            bufferPolicyForRun = requestOptions?.BufferPolicy ?? settings.BufferPolicy;
             var rpcOptions = activeRpcJob != null ? activeRpcJob.Options : null;
             RandomSeedForRun = requestOptions?.RandomSeed ?? rpcOptions?.RandomSeed;
             bgaModeForRun = requestOptions?.BgaMode ?? rpcOptions?.BgaMode ?? settings.BgaMode;

@@ -27,7 +27,7 @@ namespace OrbitRender.UI.Screens
 
         internal static void Sync(RendererController renderer)
         {
-            if (renderer == null || !Main.Enabled || ExportVideoDialog.IsOpen)
+            if (renderer == null || !Main.Enabled)
             {
                 Hide();
                 return;
@@ -36,6 +36,11 @@ namespace OrbitRender.UI.Screens
                 : renderer.EncoderFallbackPending ? 2
                 : renderer.State == RenderState.Completed && renderer.CompletionVisible ? 4
                 : renderer.Busy ? 3 : 0;
+            if (ExportVideoDialog.IsOpen)
+            {
+                if (nextMode == 4) ExportVideoDialog.CloseDialog();
+                else { Hide(); return; }
+            }
             if (nextMode == 0) { Hide(); return; }
             if (ui == null || mode != nextMode
                 || (nextMode == 3 && builtRenderState != renderer.State))
@@ -51,6 +56,8 @@ namespace OrbitRender.UI.Screens
             ui?.Destroy();
             ui = null; backdrop = card = metrics = progressTrack = progressFill = installerActions = null; preview = null;
             state = title = detail = percent = frames = speed = eta = hint = path = elapsedLabel = downloadSize = null;
+            progressTextTarget = null;
+            lastProgressText = default;
             pauseQueue = cancelButton = copyButton = installerConfirm = installerDecline = null;
             mode = 0;
         }
@@ -197,6 +204,9 @@ namespace OrbitRender.UI.Screens
             if (element.style.display != display) element.style.display = display;
         }
 
+        private static Label progressTextTarget;
+        private static (string Frames, string Percent, string Speed, string Eta) lastProgressText;
+
         private static void UpdateRender(RendererController renderer)
         {
             Show(ui.Root, true);
@@ -233,18 +243,28 @@ namespace OrbitRender.UI.Screens
             {
                 var finishing = renderer.State == RenderState.Finishing ? renderer.FinishingProgress : null;
                 SetProgress(finishing.HasValue ? (float)finishing.Value : (float)renderer.CapturedFrames / renderer.TotalFrames);
-                percent.text = renderer.ProgressPercentText ?? string.Empty;
-                speed.text = renderer.SpeedText ?? string.Empty;
-                eta.text = renderer.EtaText ?? string.Empty;
-                if (speed.parent == null)
+                var progressText = (Frames: renderer.ProgressText ?? string.Empty,
+                    Percent: renderer.ProgressPercentText ?? string.Empty,
+                    Speed: renderer.SpeedText ?? string.Empty, Eta: renderer.EtaText ?? string.Empty);
+                if (progressTextTarget != frames || !lastProgressText.Equals(progressText))
                 {
-                    // Compact card: merge into one line and drop the long "finishes around" clock time.
-                    var etaShort = eta.text.Split('•')[0].Trim();
-                    string Tidy(string s) => System.Text.RegularExpressions.Regex.Replace(s ?? "", @"\s*•\s*", " • ");
-                    frames.text = Tidy(renderer.ProgressText) + "\n" + string.Join(" • ", new[] { Tidy(speed.text), etaShort }
-                        .Where(s => !string.IsNullOrEmpty(s)).ToArray());
+                    percent.text = progressText.Percent;
+                    speed.text = progressText.Speed;
+                    eta.text = progressText.Eta;
+                    if (speed.parent == null)
+                    {
+                        int separator = progressText.Eta.IndexOf('•');
+                        var etaShort = (separator < 0 ? progressText.Eta : progressText.Eta.Substring(0, separator)).Trim();
+                        string Tidy(string s) => System.Text.RegularExpressions.Regex.Replace(s, @"\s*•\s*", " • ");
+                        var speedShort = Tidy(progressText.Speed);
+                        var timing = speedShort.Length == 0 ? etaShort
+                            : etaShort.Length == 0 ? speedShort : speedShort + " • " + etaShort;
+                        frames.text = Tidy(progressText.Frames) + "\n" + timing;
+                    }
+                    else frames.text = progressText.Frames;
+                    progressTextTarget = frames;
+                    lastProgressText = progressText;
                 }
-                else frames.text = renderer.ProgressText ?? string.Empty;
                 hint.text = RendererController.Queue.Active != null
                     ? Localization.Format("queue-remaining", RendererController.Queue.PendingCount)
                     : Localization.Get("hold-esc-for-1-second-to-cancel");
