@@ -32,7 +32,7 @@ namespace OrbitRender.UI.Screens
                 Hide();
                 return;
             }
-            var nextMode = FfmpegInstaller.IsInstallPromptVisible ? 1
+            var nextMode = FfmpegInstaller.ShouldShowPrompt ? 1
                 : renderer.EncoderFallbackPending ? 2
                 : renderer.State == RenderState.Completed && renderer.CompletionVisible ? 4
                 : renderer.Busy ? 3 : 0;

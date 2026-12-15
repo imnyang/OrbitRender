@@ -70,7 +70,7 @@ namespace OrbitRender.UI.Export
                     case ExportActions.QueueAddFull: AddQueue(false); break;
                     case ExportActions.QueueAddSelection: AddQueue(true); break;
                     case ExportActions.QueueStart:
-                        EnsureIdle(); CheckFfmpeg();
+                        EnsureIdle(); if (!CheckFfmpegReady()) break;
                         if (!RendererController.Queue.HasPending) throw new InvalidOperationException(Localization.Get("export-err-queue-empty"));
                         startQueue(); break;
                     case ExportActions.QueuePause: RendererController.Queue.Pause(); break;
@@ -202,15 +202,23 @@ namespace OrbitRender.UI.Export
                 throw new InvalidOperationException(Localization.Get("a-render-is-already-in-progress"));
         }
 
-        private static void CheckFfmpeg()
+        // Returns false when FFmpeg is still missing: the export dialog closes and
+        // the installer prompt window opens so the user can install it right away.
+        private static bool CheckFfmpegReady()
         {
             FfmpegInstaller.CheckForExport();
-            if (FfmpegInstaller.NeedsInstallation || FfmpegInstaller.IsInstallPromptVisible) throw new InvalidOperationException(Localization.Get("export-err-ffmpeg-first"));
+            if (FfmpegInstaller.NeedsInstallation || FfmpegInstaller.IsInstallPromptVisible)
+            {
+                FfmpegInstaller.RequestPrompt();
+                ExportVideoDialog.CloseDialog();
+                return false;
+            }
+            return true;
         }
 
         private void Render(bool selection)
         {
-            EnsureIdle(); var options = ValidatedOptions(selection); CheckFfmpeg();
+            EnsureIdle(); var options = ValidatedOptions(selection); if (!CheckFfmpegReady()) return;
             PersistOutput(); startRender(options);
         }
 

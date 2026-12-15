@@ -50,12 +50,14 @@ namespace OrbitRender.Render.Controller
             Presenter.StopAudioPreview();
             if (!Main.IsBatchMode && FfmpegInstaller.IsDownloading)
             {
+                FfmpegInstaller.RequestPrompt();
                 Message = FfmpegInstaller.StatusMessage;
                 ShowToast(Message, 5f, false);
                 return;
             }
             if (!Main.IsBatchMode && FfmpegInstaller.IsAwaitingConsent)
             {
+                FfmpegInstaller.RequestPrompt();
                 Message = Localization.Get("ffmpeg-installation-requires-your-confirmation-before-r");
                 activeRpcJob?.Fail(Message);
                 activeRpcJob = null;

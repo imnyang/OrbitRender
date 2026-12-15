@@ -136,6 +136,21 @@ namespace OrbitRender
             }
         }
 
+        // The installer window is not shown on launch. A render or export attempt
+        // raises this flag, so the prompt appears only when the user tries to
+        // render while FFmpeg is still missing.
+        private static int promptRequested;
+
+        internal static bool ShouldShowPrompt
+        {
+            get { return Volatile.Read(ref promptRequested) != 0 && IsInstallPromptVisible; }
+        }
+
+        internal static void RequestPrompt()
+        {
+            Volatile.Write(ref promptRequested, 1);
+        }
+
         internal static long DownloadedBytes
         {
             get { return Interlocked.Read(ref downloadedBytes); }

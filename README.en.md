@@ -29,7 +29,7 @@ Supports Windows, macOS, and Linux.
 2. Extract the archive and place the mod folder in `A Dance of Fire and Ice/Mods/`.
 3. Launch the game with Unity Mod Manager installed.
 
-FFmpeg is required for rendering. If FFmpeg is not installed, OrbitRender will ask whether you want to install it automatically on the first launch and install it into `A Dance of Fire and Ice/ffmpeg/<platform>/`. Files in an existing `Mods/OrbitRender/FFmpeg/` or `Mods/TUFReplay/FFmpeg/` folder, or in `ADanceOfFireAndIce.app/Contents/ffmpeg/` where earlier versions installed it on macOS, are verified and copied into the shared location without deleting the originals. A manually configured FFmpeg executable path takes precedence.
+FFmpeg is required for rendering. If FFmpeg is not installed, no prompt appears when the game starts; OrbitRender asks whether you want to install it automatically when you first press the render button, and installs it into `A Dance of Fire and Ice/ffmpeg/<platform>/`. Files in an existing `Mods/OrbitRender/FFmpeg/` or `Mods/TUFReplay/FFmpeg/` folder, or in `ADanceOfFireAndIce.app/Contents/ffmpeg/` where earlier versions installed it on macOS, are verified and copied into the shared location without deleting the originals. A manually configured FFmpeg executable path takes precedence.
 
 FFmpeg is not included in the mod distribution.
 
