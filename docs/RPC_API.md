@@ -156,7 +156,7 @@ This endpoint renders levels only. Replays are rendered by TUFReplay through the
 
 If both `fps` and `videoFps` are supplied, they must match. `targetFps` and `videoFps` are intentionally independent. The same applies to `bitrateMbps` and `bitrate`. When both audio fields are supplied, `captureAudio` takes precedence. Width/height/bitrate overrides without `preset` use the Custom profile.
 
-H.264, H.265, and AV1 outputs use MP4 with AAC audio. VP9 outputs WebM with Opus audio. The selected codec must be present in the configured FFmpeg build. Software AV1 uses `libaom-av1`; it uses target-bitrate VBR when audio is included and constant-quality mode for video-only renders.
+H.264, H.265, and AV1 outputs use MP4 with AAC audio. VP9 outputs WebM with Opus audio. The selected codec must be present in the configured FFmpeg build. Software AV1 uses `libsvtav1`, or `libaom-av1` when the FFmpeg build does not include SVT-AV1; it uses target-bitrate VBR when audio is included and constant-quality mode for video-only renders.
 
 FFV1 (`ffv1`, alias `lossless`) produces a mathematically lossless MKV. It ignores the bitrate and encoder-speed options. Software encoding stores 8-bit 4:2:0 YUV; when the machine's FFmpeg build and GPU provide the Vulkan FFV1 encoder, Auto selects `ffv1_vulkan`, which uploads the native RGB surface and preserves chroma resolution exactly (it appears in the encoder dropdown only after it probes successfully). Lossless files are very large and encode slowly; they are intended as master copies for editing or re-encoding. Aligned lossless audio (`flac`) is available in MKV/MOV containers on request.
 

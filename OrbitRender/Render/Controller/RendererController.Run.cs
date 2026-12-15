@@ -190,10 +190,12 @@ namespace OrbitRender.Render.Controller
             PrepareAudioConfiguration();
             if (replayRequest == null) OverrideInputOffsetForRender();
             MaximizeRenderPerformance();
+            nv12Converter = nv12InputForRun ? Nv12Converter.TryCreate(profile.Width, profile.Height) : null;
             encoder = new FFmpegEncoder(FFmpegPath, partialPath, profile.Width, profile.Height,
                 profile.VideoFps, profile.BitrateMbps, profile.FfmpegPreset, !captureAudioForRun,
                 profile.FfmpegCodec, profile.PixelFormat,
-                profile.VideoCodec == VideoCodec.ProRes && ProResProfiles.HasAlpha(profile.ProResProfile)
+                nv12Converter != null ? RawVideoPixelFormat.Nv12
+                    : profile.VideoCodec == VideoCodec.ProRes && ProResProfiles.HasAlpha(profile.ProResProfile)
                     ? RawVideoPixelFormat.Rgba32 : FrameCapture.SelectRawPixelFormat(),
                 bufferPolicy: bufferPolicyForRun,
                 proResProfile: profile.ProResProfile, bitrateKbps: profile.BitrateKbps,
@@ -316,7 +318,7 @@ namespace OrbitRender.Render.Controller
             var renderCanvases = showGameplayHudForRun
                 ? defaultText.CaptureCanvases.Concat(TUFReplayRenderer.Replay.ReplayHitErrorMeter.CaptureCanvases())
                 : defaultText.CaptureCanvases;
-            capture = new FrameCapture(encoder, profile.Width, profile.Height, renderCanvases, showModOverlayForRun || showGameplayHudForRun, showGameplayHudForRun, replayDriver);
+            capture = new FrameCapture(encoder, profile.Width, profile.Height, renderCanvases, showModOverlayForRun || showGameplayHudForRun, showGameplayHudForRun, replayDriver, nv12Converter);
             encoder.Check();
             if (!showPlanetRingsForRun)
             {

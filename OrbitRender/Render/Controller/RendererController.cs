@@ -122,6 +122,8 @@ namespace OrbitRender.Render.Controller
         }
         private FrameCapture capture;
         private FFmpegEncoder encoder;
+        private Nv12Converter nv12Converter;
+        private bool nv12InputForRun;
         private string fileNameFormatForRun;
         private RenderGameState saved;
         private JrpRenderGuard jrpRenderGuard;
@@ -170,6 +172,13 @@ namespace OrbitRender.Render.Controller
         private double scheduledMusicStartDsp;
         private double scheduledMusicLengthSeconds;
         private float toastUntil;
+        // Warns once per continuous background episode while a render is
+        // running: an unfocused Unity player can drop to the display refresh
+        // rate instead of the render target rate.
+        private const float BackgroundNoticeDelaySeconds = 5f;
+        private float unfocusedSince = -1f;
+        private bool backgroundNoticeShown;
+        private string backgroundNoticeText;
         private bool captureAudioForRun;
         private float audioGainDbForRun;
         private bool showPreviewForRun;
@@ -220,9 +229,14 @@ namespace OrbitRender.Render.Controller
         {
             internal readonly bool Success;
             internal readonly string Error;
+            internal readonly bool Nv12Input;
+            // Why the encoder rejected NV12 although the GPU can deliver it.
+            internal readonly string Nv12Error;
 
-            internal EncoderPreflightResult(bool success, string error)
+            internal EncoderPreflightResult(bool success, string error, bool nv12Input = false, string nv12Error = null)
             {
+                Nv12Input = nv12Input;
+                Nv12Error = nv12Error;
                 Success = success;
                 Error = error;
             }

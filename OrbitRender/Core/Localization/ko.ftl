@@ -220,6 +220,7 @@ audio-codec = 오디오 코덱
 notice-title = 알림
 notice-error-title = 렌더 오류
 notice-confirm = 확인
+render-background-notice = 게임 창이 백그라운드(또는 최소화) 상태라 렌더 속도가 제한될 수 있습니다. 게임 창을 포커스하면 빨라집니다.
 
 frame-buffer-policy = FFmpeg 프레임 버퍼 메모리
 buffer-low = 절약 (64 MiB)

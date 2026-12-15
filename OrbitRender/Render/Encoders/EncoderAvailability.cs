@@ -81,10 +81,14 @@ namespace OrbitRender.Render.Encoders
                         if (backend != VideoEncoder.Software && !VideoCodecCatalog.IsHardwareEncoder(encoder)) continue;
                         try
                         {
-                            if (FFmpegEncoder.TryValidateVideo(executable, 2, "ultrafast", encoder,
-                                VideoCodecCatalog.PixelFormat(codec, depth, proResProfile, encoder), extension, false,
-                                out _, proResProfile))
+                            for (; encoder != null; encoder = VideoCodecCatalog.AlternateSoftwareEncoder(encoder))
+                            {
+                                if (!FFmpegEncoder.TryValidateVideo(executable, 2, "ultrafast", encoder,
+                                    VideoCodecCatalog.PixelFormat(codec, depth, proResProfile, encoder), extension, false,
+                                    out _, proResProfile)) continue;
                                 available.Add(backend);
+                                break;
+                            }
                         }
                         catch { /* A failed probe must never advertise an encoder. */ }
                     }

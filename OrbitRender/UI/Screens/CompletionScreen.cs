@@ -9,7 +9,7 @@ using OrbitRender.UI.Toolkit;
 
 namespace OrbitRender.UI.Screens
 {
-    // Post-render player: the finished video on the left, details and actions on the right.
+    // Post-render player: details and actions on the left, the finished video on the right.
     internal static class CompletionScreen
     {
         private const float ControlsHeight = 52f;
@@ -45,6 +45,8 @@ namespace OrbitRender.UI.Screens
             visible = true;
             owner.Root.Add(root);
 
+            BuildSidebar(renderer);
+
             var main = UiToolkit.Div("cs-main"); root.Add(main);
             stage = UiToolkit.Div("cs-stage"); main.Add(stage);
             stage.RegisterCallback<GeometryChangedEvent>(_ => LayoutPlayer());
@@ -68,7 +70,7 @@ namespace OrbitRender.UI.Screens
             playIcon = UiToolkit.Div("cs-icon"); playIcon.pickingMode = PickingMode.Ignore;
             playIcon.style.backgroundImage = new StyleBackground(UiIcons.Play);
             playButton.Add(playIcon); playButton.SetEnabled(false); controls.Add(playButton);
-            seek = new Slider(0f, 1f) { focusable = false }; seek.AddToClassList("cs-seek");
+            seek = new Slider(0f, 1f) { focusable = false, fill = true }; seek.AddToClassList("cs-seek");
             seek.RegisterValueChangedCallback(e => { if (!updatingSeek && player != null) SeekTo(e.newValue * player.length); });
             seek.SetEnabled(false); controls.Add(seek);
             clock = UiToolkit.Text("0:00/0:00", "cs-clock"); controls.Add(clock);
@@ -81,8 +83,6 @@ namespace OrbitRender.UI.Screens
             bottom.Add(UiToolkit.Text(System.IO.Path.GetFileName(renderer.OutputPath), "cs-filename"));
             var openFolder = Plain(Localization.Get("completion-open-folder"), renderer.OpenOutputFolder);
             openFolder.AddToClassList("link"); bottom.Add(openFolder);
-
-            BuildSidebar(renderer);
 
             var host = owner.GameObject;
             player = host.AddComponent<VideoPlayer>();

@@ -39,13 +39,26 @@ namespace OrbitRender.UI.Toolkit
         internal static Texture2D Logo { get; private set; }
         internal static Texture2D Folder { get; private set; }
 
+        private static void LoadBundle()
+        {
+            if (bundle != null) return;
+            var platform = Application.platform == RuntimePlatform.WindowsPlayer ? "windows-x64"
+                : Application.platform == RuntimePlatform.LinuxPlayer ? "linux-x64" : "macos";
+            bundle = AssetBundle.LoadFromFile(Path.Combine(Main.Entry.Path, "ui", platform, "ui.bundle"));
+            if (bundle == null) throw new IOException("UI Toolkit bundle could not be loaded.");
+        }
+
+        // Render shaders ship in the same per-platform bundle as the UI.
+        internal static Shader LoadShader(string name)
+        {
+            LoadBundle();
+            return bundle.LoadAsset<Shader>("Assets/" + name + ".shader");
+        }
+
         private static void Load()
         {
             if (bundle != null && template != null && styles != null) return;
-            var platform = Application.platform == RuntimePlatform.WindowsPlayer ? "windows-x64"
-                : Application.platform == RuntimePlatform.LinuxPlayer ? "linux-x64" : "macos";
-            if (bundle == null) bundle = AssetBundle.LoadFromFile(Path.Combine(Main.Entry.Path, "ui", platform, "ui.bundle"));
-            if (bundle == null) throw new IOException("UI Toolkit bundle could not be loaded.");
+            LoadBundle();
             template = bundle.LoadAsset<PanelSettings>("Assets/OrbitPanel.asset");
             styles = bundle.LoadAsset<StyleSheet>("Assets/Overlay.uss");
             Logo = bundle.LoadAsset<Texture2D>("Assets/Logo.png");

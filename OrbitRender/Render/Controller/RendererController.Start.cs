@@ -92,6 +92,9 @@ namespace OrbitRender.Render.Controller
             ClearQueuedInput();
             escapeHeldAt = -1;
             forceCancelTriggered = false;
+            unfocusedSince = -1f;
+            backgroundNoticeShown = false;
+            backgroundNoticeText = null;
             var settings = Main.Settings ?? new RendererSettings();
             var chosenOutputDirectory = requestOptions?.OutputDirectory ?? activeRpcJob?.Options?.OutputDirectory;
             outputDirectoryChosenForRun = chosenOutputDirectory != null;
@@ -166,16 +169,35 @@ namespace OrbitRender.Render.Controller
             if (Interlocked.CompareExchange(ref encoderPreflightRunning, 1, 0) != 0) return;
             var executable = FFmpegPath;
             var checkProfile = profile;
+            nv12InputForRun = false;
             try
             {
+                var nv12Unavailable = Nv12Converter.UnavailableReason(checkProfile.FfmpegCodec,
+                    checkProfile.PixelFormat, checkProfile.Width, checkProfile.Height);
+                if (nv12Unavailable != null)
+                    Main.Entry.Logger.Log("[Render] NV12 input unavailable; using RGB: " + nv12Unavailable + ".");
                 if (!ThreadPool.QueueUserWorkItem(_ =>
                 {
                     try
                     {
+                        // Probe the input format the render will use. An encoder
+                        // that only rejects NV12 still renders from RGB.
+                        string nv12Error = null;
+                        if (nv12Unavailable == null)
+                        {
+                            if (FFmpegEncoder.TryValidateVideo(executable, checkProfile.BitrateMbps,
+                                checkProfile.FfmpegPreset, checkProfile.FfmpegCodec, checkProfile.PixelFormat,
+                                checkProfile.ContainerExtension, !captureAudioForRun, out nv12Error,
+                                checkProfile.ProResProfile, RawVideoPixelFormat.Nv12))
+                            {
+                                encoderPreflightResults.Enqueue(new EncoderPreflightResult(true, null, true));
+                                return;
+                            }
+                        }
                         var success = FFmpegEncoder.TryValidateVideo(executable, checkProfile.BitrateMbps,
                             checkProfile.FfmpegPreset, checkProfile.FfmpegCodec, checkProfile.PixelFormat,
                             checkProfile.ContainerExtension, !captureAudioForRun, out var error, checkProfile.ProResProfile);
-                        encoderPreflightResults.Enqueue(new EncoderPreflightResult(success, error));
+                        encoderPreflightResults.Enqueue(new EncoderPreflightResult(success, error, nv12Error: nv12Error));
                     }
                     catch (Exception ex)
                     {
@@ -198,8 +220,12 @@ namespace OrbitRender.Render.Controller
             if (cancellation || State != RenderState.Preparing) return;
             if (result.Success)
             {
+                nv12InputForRun = result.Nv12Input;
+                if (result.Nv12Error != null)
+                    Main.Entry.Logger.Log("[Render] NV12 input unavailable; using RGB: "
+                        + profile.FfmpegCodec + " rejected it: " + result.Nv12Error);
                 Main.Entry.Logger.Log("[Render] Encoder preflight passed: " + profile.FfmpegCodec
-                    + " (" + profile.PixelFormat + ").");
+                    + " (" + profile.PixelFormat + ", input " + (result.Nv12Input ? "nv12" : "rgb") + ").");
                 try { StartRenderCore(); }
                 catch (Exception ex) { Fail(ex); }
                 return;
@@ -208,6 +234,16 @@ namespace OrbitRender.Render.Controller
             var reason = string.IsNullOrEmpty(result.Error)
                 ? Localization.Get("ffmpeg-could-not-initialize-the-selected-encoder")
                 : result.Error;
+            var alternate = VideoCodecCatalog.AlternateSoftwareEncoder(profile.FfmpegCodec);
+            if (alternate != null)
+            {
+                Main.Entry.Logger.Log("[Render] " + profile.FfmpegCodec + " is unavailable; trying "
+                    + alternate + ": " + reason);
+                profile = WithEncoder(profile, alternate);
+                try { BeginEncoderPreflight(); }
+                catch (Exception ex) { Fail(ex); }
+                return;
+            }
             if (VideoCodecCatalog.IsHardwareEncoder(profile.FfmpegCodec))
             {
                 encoderFallbackPending = true;
@@ -236,14 +272,17 @@ namespace OrbitRender.Render.Controller
             routine = StartCoroutine(GuardedRun());
         }
 
+        private static RenderProfile WithEncoder(RenderProfile profile, string encoder)
+            => new RenderProfile(profile.Width, profile.Height, profile.TargetFps, profile.VideoFps, profile.BitrateMbps,
+                profile.FfmpegPreset, profile.EndDelaySeconds, encoder,
+                profile.VideoCodec, profile.BitDepth, profile.Container, profile.AudioCodec, profile.ProResProfile,
+                profile.BitrateKbps);
+
         internal void ConfirmEncoderFallback()
         {
             if (!encoderFallbackPending || profile == null) return;
             var definition = VideoCodecCatalog.Get(profile.VideoCodec);
-            profile = new RenderProfile(profile.Width, profile.Height, profile.TargetFps, profile.VideoFps, profile.BitrateMbps,
-                profile.FfmpegPreset, profile.EndDelaySeconds, definition.SoftwareEncoder,
-                profile.VideoCodec, profile.BitDepth, profile.Container, profile.AudioCodec, profile.ProResProfile,
-                profile.BitrateKbps);
+            profile = WithEncoder(profile, definition.SoftwareEncoder);
             encoderFallbackPending = false;
             encoderFallbackReason = null;
             State = RenderState.Preparing;

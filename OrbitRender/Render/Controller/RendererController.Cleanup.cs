@@ -106,6 +106,14 @@ namespace OrbitRender.Render.Controller
         }
         private void Cleanup()
         {
+            // The render no longer runs, so the sticky background toast must go.
+            if (backgroundNoticeText != null)
+            {
+                ErrorToast.Close(backgroundNoticeText);
+                backgroundNoticeText = null;
+                backgroundNoticeShown = false;
+                unfocusedSince = -1f;
+            }
             TryCleanup(StopBackgroundFinish);
             var capturedAudio = audio != null;
             TryCleanup(() => replaySession?.End(State));
@@ -135,6 +143,7 @@ namespace OrbitRender.Render.Controller
             TryCleanup(RestoreInputOffsetAfterRender);
             renderTimer.Stop();
             TryCleanup(() => capture?.Dispose()); capture = null;
+            TryCleanup(() => nv12Converter?.Dispose()); nv12Converter = null;
             TryCleanup(() => encoder?.Dispose()); encoder = null;
             TryCleanup(() => audio?.Dispose()); audio = null;
             TryCleanup(() => planetColors?.Dispose()); planetColors = null;

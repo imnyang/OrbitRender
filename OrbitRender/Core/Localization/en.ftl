@@ -220,6 +220,7 @@ audio-codec = Audio codec
 notice-title = Notice
 notice-error-title = Render error
 notice-confirm = OK
+render-background-notice = The game window is in the background (or minimized), so render speed may be reduced. Focusing the game window speeds it up again.
 
 frame-buffer-policy = FFmpeg frame buffer memory
 buffer-low = Low (64 MiB)

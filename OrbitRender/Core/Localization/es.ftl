@@ -220,6 +220,7 @@ audio-codec = Códec de audio
 notice-title = Aviso
 notice-error-title = Error de renderizado
 notice-confirm = Aceptar
+render-background-notice = La ventana del juego está en segundo plano (o minimizada), por lo que la velocidad de renderizado puede reducirse. Al enfocar la ventana del juego vuelve a acelerarse.
 
 frame-buffer-policy = Memoria del búfer de fotogramas de FFmpeg
 buffer-low = Baja (64 MiB)

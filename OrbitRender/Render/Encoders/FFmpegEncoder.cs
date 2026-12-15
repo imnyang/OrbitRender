@@ -12,7 +12,9 @@ namespace OrbitRender.Render.Encoders
     internal enum RawVideoPixelFormat
     {
         Rgba32,
-        Rgb24
+        Rgb24,
+        // Already top-down, BT.709 and limited range; see Nv12Converter.
+        Nv12
     }
 
     internal sealed class FFmpegEncoder : IDisposable
@@ -25,8 +27,10 @@ namespace OrbitRender.Render.Encoders
         // the captured sRGB frames with BT.601 coefficients while players
         // assume BT.709 for HD, so the same file looks redder/oranger on
         // different machines. Tagging is what makes the render deterministic.
+        private const string Bt709FrameTags =
+            "setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709";
         private const string Bt709VideoFilter =
-            "scale=out_color_matrix=bt709:out_range=tv,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709";
+            "scale=out_color_matrix=bt709:out_range=tv," + Bt709FrameTags;
         internal sealed class Frame
         {
             public readonly byte[] Bytes;
@@ -42,7 +46,8 @@ namespace OrbitRender.Render.Encoders
         private Thread writer;
         private bool started;
         private readonly RawVideoPixelFormat rawPixelFormat;
-        internal string RawInputFormat => rawPixelFormat == RawVideoPixelFormat.Rgb24 ? "rgb24" : "rgba";
+        internal string RawInputFormat => rawPixelFormat == RawVideoPixelFormat.Nv12 ? "nv12"
+            : rawPixelFormat == RawVideoPixelFormat.Rgb24 ? "rgb24" : "rgba";
         internal bool FlipInputOnGpu { get; }
         private volatile Exception failure;
         private bool disposed;
@@ -53,7 +58,6 @@ namespace OrbitRender.Render.Encoders
         public int BufferCapacity => work.BoundedCapacity;
         public long RepeatedFrames => Interlocked.Read(ref repeatedFrames);
         internal RawVideoPixelFormat RawPixelFormat => rawPixelFormat;
-        internal int BytesPerPixel => rawPixelFormat == RawVideoPixelFormat.Rgb24 ? 3 : 4;
         internal int FrameByteCount { get; }
         private long written;
         private long repeatedFrames;
@@ -124,14 +128,18 @@ namespace OrbitRender.Render.Encoders
             if (!Enum.IsDefined(typeof(RawVideoPixelFormat), rawPixelFormat))
                 rawPixelFormat = RawVideoPixelFormat.Rgba32;
             this.rawPixelFormat = rawPixelFormat;
-            FlipInputOnGpu = flipInputOnGpu;
+            bool nv12Input = rawPixelFormat == RawVideoPixelFormat.Nv12;
+            if (nv12Input && !SupportsNv12Input(codec, pixelFormat))
+                throw new NotSupportedException("NV12 input requires 8-bit 4:2:0 output.");
+            FlipInputOnGpu = flipInputOnGpu && !nv12Input;
             bool isHardwareEncoder = VideoCodecCatalog.IsHardwareEncoder(codec);
             if (isProRes) pixelFormat = VideoCodecCatalog.PixelFormat(VideoCodec.ProRes,
                 VideoBitDepth.Ten, proResProfile, codec);
             bool isVaapi = codec.EndsWith("_vaapi", StringComparison.OrdinalIgnoreCase);
             bool isVulkan = codec.EndsWith("_vulkan", StringComparison.OrdinalIgnoreCase);
             bool fullRangeOutput = isVulkan || IsRgbPixelFormat(pixelFormat);
-            var frameByteCount = checked(width * height * BytesPerPixel);
+            var frameByteCount = checked(nv12Input ? width * height / 2 * 3
+                : width * height * (rawPixelFormat == RawVideoPixelFormat.Rgb24 ? 3 : 4));
             FrameByteCount = frameByteCount;
             // Readback and encoding share this pool. Respect the selected CPU
             // memory budget; one frame is the minimum even above the budget.
@@ -152,8 +160,10 @@ namespace OrbitRender.Render.Encoders
                     + " -f rawvideo -pixel_format "
                     + RawInputFormat + " -video_size "
                     + width + "x" + height + " -framerate " + fps + " -i pipe:0 -an -vf "
-                    + (FlipInputOnGpu ? Bt709VideoFilter : BuildVideoFilter(codec, pixelFormat)) + " "
-                    + encoderOptions + " -pix_fmt " + (isVaapi ? "vaapi" : isVulkan ? "vulkan" : EncoderPixelFormat(codec, pixelFormat))
+                    + (nv12Input ? Bt709FrameTags + (isVaapi ? ",format=nv12,hwupload" : "")
+                        : FlipInputOnGpu ? Bt709VideoFilter : BuildVideoFilter(codec, pixelFormat)) + " "
+                    + encoderOptions + " -pix_fmt " + (isVaapi ? "vaapi" : isVulkan ? "vulkan"
+                        : nv12Input && AcceptsNv12(codec) ? "nv12" : EncoderPixelFormat(codec, pixelFormat))
                     + ColorMetadataOptions(fullRangeOutput)
                     // The raw-video demuxer supplies the same target time base
                     // used by the render clock, so the encoded stream inherits
@@ -265,6 +275,18 @@ namespace OrbitRender.Render.Encoders
             return "p4";
         }
 
+        internal static bool SupportsNv12Input(string codec, string pixelFormat)
+            => string.Equals(pixelFormat, "yuv420p", StringComparison.OrdinalIgnoreCase)
+                // ProRes is 10-bit 4:2:2 or 4:4:4 whatever pixel format is requested.
+                && !codec.StartsWith("prores", StringComparison.OrdinalIgnoreCase)
+                // Vulkan FFV1 stores full-resolution RGB.
+                && !codec.EndsWith("_vulkan", StringComparison.OrdinalIgnoreCase);
+
+        // Other encoders take planar 4:2:0; FFmpeg then only separates the chroma samples.
+        private static bool AcceptsNv12(string codec)
+            => VideoCodecCatalog.IsHardwareEncoder(codec)
+                || string.Equals(codec, "libx264", StringComparison.OrdinalIgnoreCase);
+
         internal static string BuildVideoFilter(string codec, string pixelFormat)
         {
             // VAAPI and Vulkan encoders consume hardware frames. Convert and
@@ -315,9 +337,11 @@ namespace OrbitRender.Render.Encoders
 
         internal static string RateControl(string codec, int bitrateKbps, bool legacyCrf)
         {
-            // libaom-av1 does not accept x264-style CBR flags. Use a target
+            // The AV1 encoders do not accept x264-style CBR flags. Use a target
             // bitrate for audio renders and capped CRF for video-only
             // renders so the existing quality/bitrate intent is retained.
+            if (string.Equals(codec, "libsvtav1", StringComparison.OrdinalIgnoreCase))
+                return legacyCrf ? "-crf 30" : "-b:v " + bitrateKbps + "k";
             if (string.Equals(codec, "libaom-av1", StringComparison.OrdinalIgnoreCase))
                 return legacyCrf ? "-crf 30 -b:v 0" : "-b:v " + bitrateKbps + "k";
             if (legacyCrf && string.Equals(codec, "libx264", StringComparison.OrdinalIgnoreCase)) return "-crf 18";
@@ -373,6 +397,13 @@ namespace OrbitRender.Render.Encoders
                     + " -row-mt 1 " + rateControl;
             }
 
+            if (normalized == "libsvtav1")
+            {
+                var svtPreset = string.Equals(preset, "ultrafast", StringComparison.OrdinalIgnoreCase) ? 12
+                    : string.Equals(preset, "veryfast", StringComparison.OrdinalIgnoreCase) ? 10 : 8;
+                return "-c:v libsvtav1 -preset " + svtPreset + " " + rateControl;
+            }
+
             if (normalized == "libaom-av1")
             {
                 var aomCpuUsed = string.Equals(preset, "ultrafast", StringComparison.OrdinalIgnoreCase) ? 8
@@ -403,7 +434,8 @@ namespace OrbitRender.Render.Encoders
 
         internal static bool TryValidateVideo(string executable, int bitrateMbps, string preset, string codec,
             string pixelFormat, string extension, bool legacyCrf, out string error,
-            ProResProfile proResProfile = ProResProfile.HQ)
+            ProResProfile proResProfile = ProResProfile.HQ,
+            RawVideoPixelFormat rawPixelFormat = RawVideoPixelFormat.Rgba32)
         {
             error = null;
             string output;
@@ -424,7 +456,7 @@ namespace OrbitRender.Render.Encoders
                 // reject tiny 128x128 surfaces before testing any real frame.
                 using (var encoder = new FFmpegEncoder(executable, output, 320, 180, 30,
                     Math.Max(1, bitrateMbps) * 1000, preset, legacyCrf, false, codec, pixelFormat,
-                    RawVideoPixelFormat.Rgba32, proResProfile: proResProfile))
+                    rawPixelFormat, proResProfile: proResProfile))
                 {
                     var frame = encoder.Rent();
                     frame.Index = 0;

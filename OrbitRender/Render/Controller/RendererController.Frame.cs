@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Concurrent;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading;
 using HarmonyLib;
 using UnityEngine;
@@ -21,6 +22,7 @@ using OrbitRender.Render.Jobs;
 using OrbitRender.Render.Recovery;
 using OrbitRender.Render.State;
 using OrbitRender.Renderer;
+using OrbitRender.UI.Toolkit;
 using TUFReplayRenderer.Replay;
 
 namespace OrbitRender.Render.Controller
@@ -29,6 +31,7 @@ namespace OrbitRender.Render.Controller
     {
         private void LateUpdate()
         {
+
             if (State == RenderState.Rendering)
             {
                 try
@@ -55,6 +58,7 @@ namespace OrbitRender.Render.Controller
                     cameraBindTicks += System.Diagnostics.Stopwatch.GetTimestamp() - next;
                 }
                 catch (Exception ex) { Fail(ex); StopAndClean(); }
+                TrackBackgroundFocus();
             }
             else if (State == RenderState.Idle)
             {
@@ -74,6 +78,45 @@ namespace OrbitRender.Render.Controller
                 progressUiTicks += uiElapsed;
             }
         }
+
+        [DllImport("user32.dll")]
+        private static extern bool IsIconic(IntPtr hWnd);
+
+        private void TrackBackgroundFocus()
+        {
+            var background = !Application.isFocused;
+            try
+            {
+                // A minimized window can keep keyboard focus, so Unity still
+                // reports focused while the presentation is throttled.
+                var handle = System.Diagnostics.Process.GetCurrentProcess().MainWindowHandle;
+                if (!background && handle != IntPtr.Zero) background = IsIconic(handle);
+            }
+            catch { /* best effort: fall back to the focus check alone. */ }
+            if (!background)
+            {
+                unfocusedSince = -1f;
+                backgroundNoticeShown = false;
+                if (backgroundNoticeText != null) ErrorToast.Close(backgroundNoticeText);
+                backgroundNoticeText = null;
+                return;
+            }
+            var now = Time.unscaledTime;
+            if (unfocusedSince < 0f)
+            {
+                unfocusedSince = now;
+                return;
+            }
+            var text = Localization.Get("render-background-notice");
+            if (backgroundNoticeShown || now - unfocusedSince < BackgroundNoticeDelaySeconds) return;
+            backgroundNoticeShown = true;
+            backgroundNoticeText = text;
+            Main.Entry.Logger.Log("[Render] " + text);
+            // Sticky: stays up while the render crawls in the background and
+            // is dismissed as soon as the game window is focused again.
+            ErrorToast.Show(text, null, -1f);
+        }
+
         private void Update()
         {
             UpdateAudioDeviceRecovery();

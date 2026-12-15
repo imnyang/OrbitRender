@@ -158,7 +158,7 @@ namespace OrbitRender.Core.Formats
             VideoCodec.VP9, "VP9", "libvpx-vp9", null, null, null,
             ".webm");
         private static readonly VideoCodecDefinition AV1 = new VideoCodecDefinition(
-            VideoCodec.AV1, "AV1", "libaom-av1", "av1_nvenc", "av1_qsv", "av1_amf",
+            VideoCodec.AV1, "AV1", "libsvtav1", "av1_nvenc", "av1_qsv", "av1_amf",
             ".mp4");
 
         private static readonly VideoCodecDefinition ProRes = new VideoCodecDefinition(
@@ -200,6 +200,10 @@ namespace OrbitRender.Core.Formats
         {
             return Enum.IsDefined(typeof(VideoBitDepth), bitDepth) ? bitDepth : VideoBitDepth.Eight;
         }
+
+        // Some FFmpeg builds omit SVT-AV1. libaom is far slower but produces the same format.
+        internal static string AlternateSoftwareEncoder(string encoder)
+            => string.Equals(encoder, "libsvtav1", StringComparison.OrdinalIgnoreCase) ? "libaom-av1" : null;
 
         internal static bool IsHardwareEncoder(string codec)
         {

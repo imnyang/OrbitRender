@@ -180,6 +180,8 @@ namespace OrbitRender.Render.Capture
         private readonly HashSet<GameObject> hudLayerObjects = new HashSet<GameObject>();
         private Texture2D fallback;
         private RenderTexture flippedReadback;
+        // Owned by the caller, which must decide the format before FFmpeg starts.
+        private readonly Nv12Converter nv12;
         private bool disposed;
         private long readbackWaitTicks;
         private long readbackCopyTicks;
@@ -233,8 +235,11 @@ namespace OrbitRender.Render.Capture
 
         internal FrameCapture(FFmpegEncoder encoder, int width, int height,
             IEnumerable<Canvas> captureCanvases = null, bool showModOverlay = false, bool replayOverlays = false,
-            HostedReplayDriver replayHost = null)
+            HostedReplayDriver replayHost = null, Nv12Converter nv12 = null)
         {
+            if ((encoder.RawPixelFormat == RawVideoPixelFormat.Nv12) != (nv12 != null))
+                throw new ArgumentException("The encoder input does not match the frame converter.", nameof(nv12));
+            this.nv12 = nv12;
             this.replayOverlays = replayOverlays;
             this.replayHost = replayHost;
             captureOverlays = showModOverlay;
@@ -242,8 +247,8 @@ namespace OrbitRender.Render.Capture
             this.encoder = encoder;
             this.width = width;
             this.height = height;
-            readbackFormat = encoder.RawPixelFormat == RawVideoPixelFormat.Rgb24
-                ? TextureFormat.RGB24 : TextureFormat.RGBA32;
+            readbackFormat = nv12 != null ? TextureFormat.R8
+                : encoder.RawPixelFormat == RawVideoPixelFormat.Rgb24 ? TextureFormat.RGB24 : TextureFormat.RGBA32;
             gameCamera = scrCamera.instance;
             if (gameCamera == null || gameCamera.Bgcamstatic == null || gameCamera.BGcam == null || gameCamera.camobj == null)
                 throw new InvalidOperationException("ADOFAI camera chain is not available.");
@@ -328,7 +333,8 @@ namespace OrbitRender.Render.Capture
                     Main.Entry.Logger.Log("[Render] Vertical flip: GPU readback target.");
                 }
                 if (!SystemInfo.supportsAsyncGPUReadback)
-                    fallback = new Texture2D(width, height, readbackFormat, false);
+                    fallback = new Texture2D(width,
+                        nv12 != null ? Nv12Converter.PackedHeight(height) : height, readbackFormat, false);
                 Bind();
             }
             catch { Dispose(); throw; }
@@ -753,7 +759,8 @@ namespace OrbitRender.Render.Capture
             Drain(false);
             lastPending = null;
             var source = SelectCaptureSource();
-            if (flippedReadback != null)
+            if (nv12 != null) source = nv12.Convert(source);
+            else if (flippedReadback != null)
             {
                 Graphics.Blit(source, flippedReadback, new Vector2(1f, -1f), new Vector2(0f, 1f));
                 source = flippedReadback;
@@ -780,7 +787,7 @@ namespace OrbitRender.Render.Capture
                 try
                 {
                     RenderTexture.active = source;
-                    fallback.ReadPixels(new Rect(0, 0, width, height), 0, 0, false);
+                    fallback.ReadPixels(new Rect(0, 0, fallback.width, fallback.height), 0, 0, false);
                     fallback.GetRawTextureData<byte>().CopyTo(buffer.Bytes);
                 }
                 finally { RenderTexture.active = previous; }

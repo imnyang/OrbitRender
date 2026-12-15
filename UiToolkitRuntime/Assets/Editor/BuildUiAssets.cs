@@ -15,7 +15,7 @@ public static class BuildUiAssets
             if (asset == null || asset.importedWithErrors)
                 throw new InvalidOperationException("Could not import the export template " + path);
         }
-        var assets = new[] { panelPath, "Assets/Overlay.uss", "Assets/Logo.png", "Assets/Folder.png" };
+        var assets = new[] { panelPath, "Assets/Overlay.uss", "Assets/Logo.png", "Assets/Folder.png", "Assets/Nv12.shader" };
         var bundleAssets = new string[assets.Length + templates.Length];
         assets.CopyTo(bundleAssets, 0);
         templates.CopyTo(bundleAssets, assets.Length);
