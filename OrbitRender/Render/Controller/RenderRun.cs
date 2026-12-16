@@ -533,10 +533,10 @@ namespace OrbitRender.Render.Controller
                 // Repeated video samples share a game frame; audio follows the output timeline.
                 if (media.CaptureAudio)
                 {
-                    var audio = media.Audio;
-                    if (audio == null) throw new InvalidOperationException("The game did not initialize game audio before frame zero.");
-                    audio.CaptureFrame(timelineFrame, Profile.VideoFps);
-                    if (audio.NeedsRealtimePacing && !media.RealtimePacing)
+                    var frameAudio = media.Audio;
+                    if (frameAudio == null) throw new InvalidOperationException("The game did not initialize game audio before frame zero.");
+                    frameAudio.CaptureFrame(timelineFrame, Profile.VideoFps);
+                    if (frameAudio.NeedsRealtimePacing && !media.RealtimePacing)
                         media.BeginRealtimePacing(timelineFrame, Profile.VideoFps);
                 }
                 if (!SelectionStartTileForRun.HasValue || timelineFrame >= SelectionStartFrameForRun)

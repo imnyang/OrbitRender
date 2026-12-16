@@ -340,7 +340,7 @@ namespace OrbitRender.Render.Controller
         }
 
         internal bool ToastVisible => Time.unscaledTime <= toastUntil;
-        internal bool CompletionVisible { get; internal set; }
+        internal bool CompletionVisible { get; set; }
 
         internal void DismissCompletion()
         {
