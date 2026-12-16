@@ -1,7 +1,9 @@
 param(
     [string]$GameDir = 'L:\SteamLibrary\steamapps\common\A Dance of Fire and Ice',
     [string]$MSBuildPath,
-    [string]$UnityEditor = 'C:\Program Files\Unity\Hub\Editor\6000.3.25f1\Editor\Unity.exe',
+    [string]$UnityEditor = $env:UNITY_EDITOR,
+    [string]$UiPlatforms = 'all',
+    [switch]$ForceUiAssets,
     [switch]$Copy
 )
 
@@ -91,7 +93,14 @@ if (!(Test-Path -LiteralPath "$GameDir/A Dance of Fire and Ice_Data/Managed/Asse
     throw 'Pass -GameDir with your ADOFAI installation.'
 }
 
-& "$PSScriptRoot/UiToolkitRuntime/build-assets.ps1" -UnityEditor $UnityEditor
+$assetBuildArgs = @{ Platforms = $UiPlatforms }
+if ($UnityEditor) {
+    $assetBuildArgs.UnityEditor = $UnityEditor
+}
+if ($ForceUiAssets) {
+    $assetBuildArgs.Force = $true
+}
+& "$PSScriptRoot/UiToolkitRuntime/build-assets.ps1" @assetBuildArgs
 
 & $MSBuildPath `
     OrbitRender.sln `
@@ -99,6 +108,7 @@ if (!(Test-Path -LiteralPath "$GameDir/A Dance of Fire and Ice_Data/Managed/Asse
     /t:Rebuild `
     /p:Configuration=Release `
     "/p:GameDir=$GameDir" `
+    "/p:UiToolkitPlatforms=$UiPlatforms" `
     /v:minimal `
     /nologo
 

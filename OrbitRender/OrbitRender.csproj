@@ -11,6 +11,11 @@
   <ManagedDir Condition="'$(ManagedDir)' == ''">$(GameDir)/A Dance of Fire and Ice_Data/Managed</ManagedDir>
   <ModManagerDir Condition="'$(ModManagerDir)' == ''">$(ManagedDir)/UnityModManager</ModManagerDir>
   <FrameworkPathOverride Condition="Exists('../packages/net48/build/.NETFramework/v4.8')">$(MSBuildProjectDirectory)/../packages/net48/build/.NETFramework/v4.8</FrameworkPathOverride>
+  <UiToolkitPlatform Condition="'$(UiToolkitPlatform)' == '' and '$(OS)' == 'Windows_NT'">windows-x64</UiToolkitPlatform>
+  <UiToolkitPlatform Condition="'$(UiToolkitPlatform)' == '' and Exists('/System/Library/CoreServices/SystemVersion.plist')">macos</UiToolkitPlatform>
+  <UiToolkitPlatform Condition="'$(UiToolkitPlatform)' == ''">linux-x64</UiToolkitPlatform>
+  <UiToolkitPlatforms Condition="'$(UiToolkitPlatforms)' == ''">current</UiToolkitPlatforms>
+  <UiToolkitBundleRoot>$(MSBuildProjectDirectory)/../OrbitRender/bin/Release/ui</UiToolkitBundleRoot>
  </PropertyGroup>
  <ItemGroup>
   <Reference Include="System"/><Reference Include="System.Core"/><Reference Include="System.Data"/><Reference Include="System.Xml"/>
@@ -45,13 +50,13 @@
  </ItemGroup>
  <Import Project="$(MSBuildToolsPath)/Microsoft.CSharp.targets"/>
  <Target Name="PrepareUiToolkitDistribution">
-  <Error Condition="!Exists('../OrbitRender/bin/Release/ui/windows-x64/ui.bundle')" Text="Build Unity UI Toolkit assets first: UiToolkitRuntime/build-assets.ps1" />
-  <Error Condition="!Exists('../OrbitRender/bin/Release/ui/linux-x64/ui.bundle')" Text="Build Unity UI Toolkit assets first: UiToolkitRuntime/build-assets.ps1" />
-  <Error Condition="!Exists('../OrbitRender/bin/Release/ui/macos/ui.bundle')" Text="Build Unity UI Toolkit assets first: UiToolkitRuntime/build-assets.ps1" />
+  <Error Condition="!Exists('$(UiToolkitBundleRoot)/windows-x64/ui.bundle') and ('$(UiToolkitPlatforms)' == 'all' or '$(UiToolkitPlatforms)' == 'windows-x64' or ('$(UiToolkitPlatforms)' == 'current' and '$(UiToolkitPlatform)' == 'windows-x64') or $(UiToolkitPlatforms.Contains('windows-x64')))" Text="Missing Windows UI Toolkit bundle. Run UiToolkitRuntime/build-assets.ps1 (or build-assets.sh), or extract the ui-bundles CI artifact into OrbitRender/bin/Release/ui/." />
+  <Error Condition="!Exists('$(UiToolkitBundleRoot)/linux-x64/ui.bundle') and ('$(UiToolkitPlatforms)' == 'all' or '$(UiToolkitPlatforms)' == 'linux-x64' or ('$(UiToolkitPlatforms)' == 'current' and '$(UiToolkitPlatform)' == 'linux-x64') or $(UiToolkitPlatforms.Contains('linux-x64')))" Text="Missing Linux UI Toolkit bundle. Run UiToolkitRuntime/build-assets.ps1 (or build-assets.sh), or extract the ui-bundles CI artifact into OrbitRender/bin/Release/ui/." />
+  <Error Condition="!Exists('$(UiToolkitBundleRoot)/macos/ui.bundle') and ('$(UiToolkitPlatforms)' == 'all' or '$(UiToolkitPlatforms)' == 'macos' or ('$(UiToolkitPlatforms)' == 'current' and '$(UiToolkitPlatform)' == 'macos') or $(UiToolkitPlatforms.Contains('macos')))" Text="Missing macOS UI Toolkit bundle. Run UiToolkitRuntime/build-assets.ps1 (or build-assets.sh), or extract the ui-bundles CI artifact into OrbitRender/bin/Release/ui/." />
   <ItemGroup>
-   <UiToolkitDistribution Include="../OrbitRender/bin/Release/ui/windows-x64/ui.bundle"><TargetPath>ui/windows-x64/ui.bundle</TargetPath></UiToolkitDistribution>
-   <UiToolkitDistribution Include="../OrbitRender/bin/Release/ui/linux-x64/ui.bundle"><TargetPath>ui/linux-x64/ui.bundle</TargetPath></UiToolkitDistribution>
-   <UiToolkitDistribution Include="../OrbitRender/bin/Release/ui/macos/ui.bundle"><TargetPath>ui/macos/ui.bundle</TargetPath></UiToolkitDistribution>
+   <UiToolkitDistribution Condition="Exists('$(UiToolkitBundleRoot)/windows-x64/ui.bundle')" Include="$(UiToolkitBundleRoot)/windows-x64/ui.bundle"><TargetPath>ui/windows-x64/ui.bundle</TargetPath></UiToolkitDistribution>
+   <UiToolkitDistribution Condition="Exists('$(UiToolkitBundleRoot)/linux-x64/ui.bundle')" Include="$(UiToolkitBundleRoot)/linux-x64/ui.bundle"><TargetPath>ui/linux-x64/ui.bundle</TargetPath></UiToolkitDistribution>
+   <UiToolkitDistribution Condition="Exists('$(UiToolkitBundleRoot)/macos/ui.bundle')" Include="$(UiToolkitBundleRoot)/macos/ui.bundle"><TargetPath>ui/macos/ui.bundle</TargetPath></UiToolkitDistribution>
   </ItemGroup>
   <Copy SourceFiles="@(UiToolkitDistribution)" DestinationFiles="@(UiToolkitDistribution->'$(TargetDir)%(TargetPath)')" />
  </Target>
@@ -77,7 +82,7 @@
   <Copy SourceFiles="../ipc/vendor/LICENSE_MANAGED_WEBSOCKET.txt" DestinationFolder="$(DistributionStagingDirectory)" />
   <Copy SourceFiles="../ipc/vendor/LICENSE_MANAGED_WEBSOCKET.txt" DestinationFolder="$(TargetDir)" />
   <Copy SourceFiles="@(DistributionContent)" DestinationFiles="@(DistributionContent->'$(DistributionStagingDirectory)/%(Filename)%(Extension)')" />
-  <Copy SourceFiles="../LICENSE.md;../LICENSE-EXCEPTION" DestinationFolder="$(DistributionStagingDirectory)" />
+  <Copy SourceFiles="../LICENSE" DestinationFolder="$(DistributionStagingDirectory)" />
   <MakeDir Directories="$(DistributionStagingDirectory)/docs" />
   <ItemGroup>
    <DistributionLicense Include="$(DistributionStagingDirectory)/*LICENSE*" />

@@ -6,6 +6,12 @@ set -euo pipefail
 ROOT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 GAME_DIR="${GAME_DIR:-}"
 MSBUILD_PATH="${MSBUILD_PATH:-}"
+UI_PLATFORMS="${UI_PLATFORMS:-current}"
+case "$(uname -s)" in
+  Darwin*) HOST_UI_PLATFORM="macos" ;;
+  MINGW*|MSYS*|CYGWIN*) HOST_UI_PLATFORM="windows-x64" ;;
+  *) HOST_UI_PLATFORM="linux-x64" ;;
+esac
 
 if [[ -z "$GAME_DIR" ]]; then
   echo "Set GAME_DIR to the ADOFAI installation directory." >&2
@@ -70,6 +76,10 @@ if [[ ! -f "$ROOT_DIR/packages/net48/build/.NETFramework/v4.8/mscorlib.dll" ]]; 
   done
 fi
 
+# Builds missing or stale Unity UI Toolkit bundles. Existing bundles are
+# reused, so a downloaded CI artifact lets C# be built without Unity.
+bash "$ROOT_DIR/UiToolkitRuntime/build-assets.sh" --platforms "$UI_PLATFORMS"
+
 cd "$ROOT_DIR"
 "${MSBUILD_COMMAND[@]}" OrbitRender.sln \
   /restore \
@@ -77,6 +87,8 @@ cd "$ROOT_DIR"
   /p:Configuration=Release \
   "/p:GameDir=$GAME_DIR" \
   "/p:ManagedDir=$MANAGED_DIR" \
+  "/p:UiToolkitPlatform=$HOST_UI_PLATFORM" \
+  "/p:UiToolkitPlatforms=$UI_PLATFORMS" \
   "${FRAMEWORK_BUILD_OPTIONS[@]}" \
   /v:minimal
 

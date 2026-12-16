@@ -1,10 +1,14 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
+using UnityEngine;
 using UnityEngine.UIElements;
 
 public static class BuildUiAssets
 {
+    private static readonly string[] AllPlatforms = { "windows-x64", "linux-x64", "macos" };
+
     public static void Build()
     {
         const string panelPath = "Assets/OrbitPanel.asset";
@@ -25,18 +29,78 @@ public static class BuildUiAssets
 
         var output = Environment.GetEnvironmentVariable("ORBIT_UI_TOOLKIT_ASSET_OUTPUT");
         if (string.IsNullOrEmpty(output)) throw new InvalidOperationException("Missing UI Toolkit asset output directory.");
-        BuildTarget[] targets = { BuildTarget.StandaloneWindows64, BuildTarget.StandaloneLinux64, BuildTarget.StandaloneOSX };
-        string[] names = { "windows-x64", "linux-x64", "macos" };
-        for (var i = 0; i < targets.Length; i++)
+
+        var platforms = ResolvePlatforms(Environment.GetEnvironmentVariable("ORBIT_UI_TOOLKIT_PLATFORMS"));
+        foreach (var platform in platforms)
         {
-            if (!BuildPipeline.IsBuildTargetSupported(BuildTargetGroup.Standalone, targets[i]))
-                throw new InvalidOperationException("Install Unity build support for " + names[i]);
-            var folder = Path.Combine(output, names[i]);
+            var target = TargetFor(platform);
+            if (!BuildPipeline.IsBuildTargetSupported(BuildTargetGroup.Standalone, target))
+                throw new InvalidOperationException("Install Unity build support for " + platform);
+            var folder = Path.Combine(output, platform);
             Directory.CreateDirectory(folder);
             var manifest = BuildPipeline.BuildAssetBundles(folder, new[] {
                 new AssetBundleBuild { assetBundleName = "ui.bundle", assetNames = bundleAssets }
-            }, BuildAssetBundleOptions.ChunkBasedCompression, targets[i]);
-            if (manifest == null) throw new InvalidOperationException("UI Toolkit asset bundle failed: " + names[i]);
+            }, BuildAssetBundleOptions.ChunkBasedCompression, target);
+            if (manifest == null) throw new InvalidOperationException("UI Toolkit asset bundle failed: " + platform);
+        }
+    }
+
+    private static List<string> ResolvePlatforms(string requested)
+    {
+        if (string.IsNullOrWhiteSpace(requested)) requested = "current";
+        requested = requested.Trim();
+
+        var platforms = new List<string>();
+        if (requested.Equals("current", StringComparison.OrdinalIgnoreCase))
+        {
+            platforms.Add(CurrentPlatform());
+        }
+        else if (requested.Equals("all", StringComparison.OrdinalIgnoreCase))
+        {
+            platforms.AddRange(AllPlatforms);
+        }
+        else
+        {
+            foreach (var raw in requested.Split(new[] { ',', ';', ' ' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var platform = raw.Trim();
+                if (Array.IndexOf(AllPlatforms, platform) < 0)
+                    throw new InvalidOperationException("Unsupported UI Toolkit platform: " + platform);
+                if (!platforms.Contains(platform)) platforms.Add(platform);
+            }
+        }
+
+        if (platforms.Count == 0) throw new InvalidOperationException("No UI Toolkit platforms were selected.");
+        return platforms;
+    }
+
+    private static string CurrentPlatform()
+    {
+        switch (Application.platform)
+        {
+            case RuntimePlatform.WindowsEditor:
+                return "windows-x64";
+            case RuntimePlatform.OSXEditor:
+                return "macos";
+            case RuntimePlatform.LinuxEditor:
+                return "linux-x64";
+            default:
+                throw new InvalidOperationException("Unsupported Unity editor platform: " + Application.platform);
+        }
+    }
+
+    private static BuildTarget TargetFor(string platform)
+    {
+        switch (platform)
+        {
+            case "windows-x64":
+                return BuildTarget.StandaloneWindows64;
+            case "linux-x64":
+                return BuildTarget.StandaloneLinux64;
+            case "macos":
+                return BuildTarget.StandaloneOSX;
+            default:
+                throw new InvalidOperationException("Unsupported UI Toolkit platform: " + platform);
         }
     }
 }
