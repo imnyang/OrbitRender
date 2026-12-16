@@ -42,8 +42,15 @@ namespace OrbitRender.UI.Toolkit
         private static void LoadBundle()
         {
             if (bundle != null) return;
-            var platform = Application.platform == RuntimePlatform.WindowsPlayer ? "windows-x64"
-                : Application.platform == RuntimePlatform.LinuxPlayer ? "linux-x64" : "macos";
+            string platform;
+            switch (Application.platform)
+            {
+                case RuntimePlatform.WindowsPlayer: platform = "windows-x64"; break;
+                case RuntimePlatform.LinuxPlayer: platform = "linux-x64"; break;
+                case RuntimePlatform.OSXPlayer: platform = "macos"; break;
+                default:
+                    throw new NotSupportedException("UI Toolkit bundle is not available for platform: " + Application.platform);
+            }
             bundle = AssetBundle.LoadFromFile(Path.Combine(Main.Entry.Path, "ui", platform, "ui.bundle"));
             if (bundle == null) throw new IOException("UI Toolkit bundle could not be loaded.");
         }

@@ -8,11 +8,13 @@ This document defines the localhost RPC API provided by OrbitRender. The server 
 --renderer-rpc
 ```
 
-The default port is `1108`. Use the following argument to select another port:
+Passing `--renderer-rpc-port` also enables the server. The default port is `1108`. Use the following argument to select another port:
 
 ```text
 --renderer-rpc-port=12000
 ```
+
+In Unity batch mode (`-batchmode`) the server starts automatically on port `1108` unless `--renderer-rpc-port` overrides it.
 
 ## 1. Transport
 
@@ -44,7 +46,11 @@ Unknown paths return `404` with a JSON error object.
 
 ### ADOFAI IPC SDK integration
 
-OrbitRender bundles ADOFAI IPC SDK 2.1.0 and registers the `orbitrender` contract when the mod is enabled. A separate AdofaiIpc mod is not required. The shared runtime remains active when OrbitRender is disabled; OrbitRender disposes its own registration. Browser connections are limited to the exact origin `https://orbitrender.imnya.ng`.
+OrbitRender bundles ADOFAI IPC SDK 2.1.0 and registers the `orbitrender` contract when the mod is enabled. A separate AdofaiIpc mod is not required. The shared runtime remains active when OrbitRender is disabled; OrbitRender disposes its own registration. Browser connections are limited to these exact origins:
+
+- `https://orbitrender.imnya.ng`
+- `https://tufreplay.impl1113.dev`, `https://tufreplay-dev.impl1113.dev`, `https://tufreplay-auto.impl1113.dev`
+- `http://localhost`, `http://127.0.0.1`, and those two hosts with ports `5173`, `5174`, or `4173`
 
 The TypeSpec source is `ipc/main.tsp`. Generated C# and TypeScript packages share the same contract hash; web clients must use the matching generated package in `ipc/generated/typescript` and `adofai-ipc` 2.1.0. Run `pnpm install` and `pnpm check` in `ipc/` to verify generated files.
 
@@ -67,7 +73,9 @@ await file.download();
 // Dispose app when the page is closed.
 ```
 
-The other methods are `health()`, `listJobs()`, and `cancelRender({ id })`. Render options and job states match the primary RPC API below; SDK `createRender` wraps options in an `options` object. The returned `statusUrl` and `downloadUrl` refer to the optional primary HTTP listener, not the SDK. Use `renderStatus` and `downloadRender` through the SDK. `downloadRender` returns an SDK file rather than an HTTP ticket.
+The other methods are `health()`, `listJobs()`, and `cancelRender({ id })`. SDK `createRender` wraps options in an `options` object. The returned `statusUrl` and `downloadUrl` refer to the optional primary HTTP listener, not the SDK. Use `renderStatus` and `downloadRender` through the SDK. `downloadRender` returns an SDK file rather than an HTTP ticket.
+
+The TypeSpec contract is the source of truth for the SDK types. Its `RenderOptions` is a subset of the HTTP request fields below: it omits the compatibility aliases (`path`, `fps`, `bitrate`, `codec`, `audio`), `bitrateKbps`, `randomSeed`, `proResProfile`, and `noPreview`, and it includes `showModOverlay`. Its `Job` model exposes the core status fields (`id`, `state`, `levelPath`, `settings`, `outputPath`, `totalFrames`, `capturedFrames`, `progress`, `error`, `updatedUtc`), not `message`, `warnings`, structured error details, or finishing fields; `RenderSettings` omits `bitrateKbps`, `randomSeed`, `proResProfile`, `noPreview`, and the output directory. Use the HTTP API when you need those fields.
 
 ## 3. Health
 
@@ -87,7 +95,7 @@ Host: 127.0.0.1:1108
 }
 ```
 
-`renderer` is the current `RenderState` converted to lowercase. Typical values are `idle`, `preparing`, `rendering`, `finishing`, `completed`, `failed`, and `cancelled`.
+`renderer` is the current `RenderState` converted to lowercase. Values are `idle`, `preparing`, `rendering`, `finishing`, `awaitingconfirmation`, `completed`, `failed`, and `cancelled`. If the renderer is not available, the response has `"ok": false` and `"renderer": "unavailable"`.
 
 ## 4. Create a render job
 

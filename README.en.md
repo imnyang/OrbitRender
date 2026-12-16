@@ -57,6 +57,12 @@ Render error dialogs offer **Copy diagnostic information** to copy the error, ou
 
 To control rendering from another mod, see the [C# API documentation](docs/CSharp-API.md) (Korean). Replay renders are requested by TUFReplay, and overlay and key-viewer mods integrate through TUFReplay's `ReplayApi`, not OrbitRender ([Overlay API notice](docs/Overlay-API.md), Korean).
 
+## Build
+
+Build with `./build.ps1` or `GAME_DIR="/path/to/game" bash ./build.sh`. Building from Rider also creates `Build/OrbitRender-yyyyMMdd-HHmmss-fff.zip` automatically. The ZIP contains the mod DLL, `Info.json`, UI bundles, and license files under `docs/`.
+
+UI Toolkit bundles are built by `UiToolkitRuntime/build-assets.ps1` or `UiToolkitRuntime/build-assets.sh` using the Unity Editor. The editor is resolved from `-UnityEditor`, the `UNITY_EDITOR` environment variable, `PATH`, or the default Unity Hub install location. Build scripts leave up-to-date bundles alone, and Debug builds require only the current platform bundle. For all platform bundles, build with `UI_PLATFORMS=all` or download the CI `ui-bundles` artifact and extract it into `OrbitRender/bin/Release/ui/`; then C# can be built without Unity installed.
+
 ## License
 
 OrbitRender is licensed under the GNU General Public License v3.0 (`GPL-3.0-only`) with an additional linking exception for A Dance of Fire and Ice and its associated runtime components.
