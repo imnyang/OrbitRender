@@ -112,6 +112,8 @@ Content-Type: application/json
   "targetFps": 120,
   "videoFps": 60,
   "bitrateMbps": 30,
+  "videoCodec": "H264",
+  "audioCodec": "AAC",
   "captureAudio": true,
   "audioGainDb": 3,
   "bgaMode": true,
@@ -124,7 +126,7 @@ Content-Type: application/json
 }
 ```
 
-Exactly one of `levelPath` or the compatibility alias `path` must provide a valid existing file. The path is resolved on the computer running the game; the server reads the file locally.
+Provide `levelPath` or the compatibility alias `path` with a valid existing file. If both are supplied, `levelPath` takes precedence. The path is resolved on the computer running the game; the server reads the file locally.
 
 ### Request fields
 
@@ -132,7 +134,7 @@ Exactly one of `levelPath` or the compatibility alias `path` must provide a vali
 | --- | --- | ---: | --- | --- |
 | `levelPath` | string | Conditional | Existing file | Path to the ADOFAI level file |
 | `path` | string | Conditional | Existing file | Alias for `levelPath` |
-| `preset` | string | No | `Custom`, `Preview`, `FullHD`, `QHD`, `UHD4K` | Video preset |
+| `preset` | string | No | `Custom`, `Preview`, `FullHD` (`1080p`), `QHD` (`1440p`), `UHD4K` (`4k`, `2160p`) | Video preset; a named preset also supplies its FPS values unless `targetFps`/`videoFps` override them |
 | `width` | integer | No | `320..3840` | Video width; normalized to an even value |
 | `height` | integer | No | `180..2160` | Video height; normalized to an even value |
 | `fps` | integer | No | `15..240` | Compatibility alias for `videoFps` |
@@ -140,35 +142,41 @@ Exactly one of `levelPath` or the compatibility alias `path` must provide a vali
 | `videoFps` | integer | No | `15..240` | Final output video FPS |
 | `bitrateMbps` | integer | No | `1..200` | CBR video bitrate in Mbps |
 | `bitrate` | integer | No | `1..200` | Alias for `bitrateMbps` |
-| `videoCodec` | string | No | `H264`, `H265`, `VP9`, `AV1`, `ProRes`, `FFV1` | Video codec; VP9 produces WebM, ProRes produces MOV, FFV1 produces lossless MKV, and the others produce MP4 |
+| `bitrateKbps` | integer | No | `1000..200000` | Exact video bitrate in Kbps; must agree with `bitrateMbps`/`bitrate` when both are given |
+| `videoCodec` | string | No | `H264`, `H265`, `VP9`, `AV1`, `ProRes`, `FFV1` (aliases such as `H.264`, `HEVC`, `AVC`, `AV1`, `lossless` are accepted) | Video codec; determines the default container and codec backend |
 | `codec` | string | No | Same as `videoCodec` | Compatibility alias for `videoCodec` |
-| `bitDepth` | integer | No | `8` or `10` | Output video bit depth; `10` uses `yuv420p10le`. ProRes uses its profile's format instead. |
+| `bitDepth` | integer | No | `8` or `10` | Output video bit depth; `10` uses `yuv420p10le`. ProRes uses its profile's format instead; FFV1 uses 8-bit 4:2:0 in software mode. |
 | `proResProfile` | string | No | `Proxy`, `LT`, `Standard`, `HQ`, `4444`, `4444 XQ` | ProRes quality profile; default `HQ`. Also accepted in the `options` of `RenderApi.StartHostedReplay`. 4444 profiles preserve captured alpha. |
-| `randomSeed` | integer | No | Signed 32-bit seed for Unity randomness and auto-seeded map particles |
-| `endDelaySeconds` | number | No | `0..30` | Delay after the music/final-tile end time |
+| `randomSeed` | integer | No | Signed 32-bit integer | Seed for Unity randomness and auto-seeded map particles |
+| `endDelaySeconds` | number | No | Finite number `>= 0` | Delay after the music/final-tile end time |
 | `captureAudio` | boolean | No | `true` / `false` | Capture game audio |
 | `audio` | boolean | No | `true` / `false` | Alias for `captureAudio` |
 | `audioGainDb` | number | No | `-60..12` | Adjust captured audio volume before muxing; `0` leaves it unchanged |
+| `audioCodec` | string | No | `Auto`, `AAC`, `Opus`, `Flac` | Audio codec; must be supported by the selected container. `Auto` resolves to AAC except in WebM, where it resolves to Opus. |
 | `bgaMode` | boolean | No | `true` / `false` | Exclude tiles, planets, and gameplay hit sounds |
 | `showPlanetRings` | boolean | No | `true` / `false` | Include planet orbit rings |
 | `showSongTitle` | boolean | No | `true` / `false` | Include the default song-title text |
 | `showCountdown` | boolean | No | `true` / `false` | Include Get Ready, countdown numbers, and Go text |
 | `showResultText` | boolean | No | `true` / `false` | Include only the completion/Pure Perfect message; judgment details remain hidden |
 | `showHitJudgments` | boolean | No | `true` / `false` | Include hit judgment text when tiles are hit |
+| `showModOverlay` | boolean | No | `true` / `false` | Include installed mod overlay canvases |
+| `noPreview` | boolean | No | `true` / `false` | Skip the post-render completion screen |
 
 Omitting `randomSeed` uses the game’s usual random behavior. Explicit particle seeds authored in the map take precedence. A fixed seed does not guarantee identical video pixels across renders.
 
-Omitted options use the Unity Mod Manager settings, including BGA mode and all visible-component options.
+Omitted options use the Unity Mod Manager settings, including BGA mode, container, encoder, and all visible-component options.
 
 This endpoint renders levels only. Replays are rendered by TUFReplay through the [C# API](CSharp-API.md); a request that includes the former `replayManifestPath` field is rejected with `400`.
 
-If both `fps` and `videoFps` are supplied, they must match. `targetFps` and `videoFps` are intentionally independent. The same applies to `bitrateMbps` and `bitrate`. When both audio fields are supplied, `captureAudio` takes precedence. Width/height/bitrate overrides without `preset` use the Custom profile.
+If both `fps` and `videoFps` are supplied, they must match. `targetFps` and `videoFps` are intentionally independent. The same applies to `bitrateMbps` and `bitrate`: when both `bitrateKbps` and the Mbps fields are supplied, `bitrateMbps * 1000` must equal `bitrateKbps`. When both audio fields are supplied, `captureAudio` takes precedence. Width/height/bitrate overrides without `preset` use the Custom profile.
 
-H.264, H.265, and AV1 outputs use MP4 with AAC audio. VP9 outputs WebM with Opus audio. The selected codec must be present in the configured FFmpeg build. Software AV1 uses `libsvtav1`, or `libaom-av1` when the FFmpeg build does not include SVT-AV1; it uses target-bitrate VBR when audio is included and constant-quality mode for video-only renders.
+With the default Auto container, H.264, H.265, and AV1 produce MP4, VP9 produces WebM, ProRes produces MOV, and FFV1 produces MKV. The container can be changed in Unity Mod Manager settings where compatible: ProRes requires MOV or MKV, FFV1 requires MKV, and MPEG-TS supports only H.264 or H.265. Default audio is AAC for MP4/MKV/MOV/TS and Opus for WebM; `audioCodec` can select `AAC` or `Opus` where supported (`Opus` is also valid in MP4/MKV/WebM), or lossless `Flac` for MKV/MOV. The selected codec must be present in the configured FFmpeg build. Software AV1 uses `libsvtav1`, or `libaom-av1` when the FFmpeg build does not include SVT-AV1; it uses target-bitrate VBR when audio is included and constant-quality mode for video-only renders.
 
 FFV1 (`ffv1`, alias `lossless`) produces a mathematically lossless MKV. It ignores the bitrate and encoder-speed options. Software encoding stores 8-bit 4:2:0 YUV; when the machine's FFmpeg build and GPU provide the Vulkan FFV1 encoder, Auto selects `ffv1_vulkan`, which uploads the native RGB surface and preserves chroma resolution exactly (it appears in the encoder dropdown only after it probes successfully). Lossless files are very large and encode slowly; they are intended as master copies for editing or re-encoding. Aligned lossless audio (`flac`) is available in MKV/MOV containers on request.
 
-The encoder setting selects NVIDIA NVENC, Intel Quick Sync (`*_qsv`), AMD AMF (`*_amf`), or software encoding where the selected codec has a matching backend. VP9 has no matching NVENC/QSV/AMF encoder in this profile and uses `libvpx-vp9`.
+The Unity Mod Manager encoder setting selects NVIDIA NVENC, Intel Quick Sync (`*_qsv`), AMD AMF (`*_amf`), VAAPI, Vulkan, Apple VideoToolbox, or software encoding where the selected codec has a matching backend. VP9 has no matching NVENC/QSV/AMF encoder in this profile and uses `libvpx-vp9`. If a hardware encoder fails preflight, the job waits in `awaitingconfirmation` until the user approves a one-render software fallback in the game window.
+
+For 8-bit 4:2:0 outputs, OrbitRender tries GPU NV12 frame conversion first and falls back automatically to RGB input when the GPU, shader, color space, frame size, or encoder does not support it. 10-bit, ProRes, and Vulkan FFV1 renders keep the RGB input path.
 
 ### Accepted response: `202 Accepted`
 
@@ -218,6 +226,24 @@ Host: 127.0.0.1:1108
 }
 ```
 
+### Job snapshot fields
+
+| Field | Description |
+| --- | --- |
+| `id`, `state`, `levelPath`, `updatedUtc` | Job identity, current state, resolved level path, and last update time |
+| `settings` | Resolved request options snapshot (may be `null` when no options were supplied) |
+| `outputPath` | Final output path once allocated; `null` before that |
+| `totalFrames`, `capturedFrames`, `progress` | Frame counts and progress (`0..1`) |
+| `message` | Current human-readable status text |
+| `warnings` | Array of warnings supplied by a hosted replay request; empty for HTTP jobs |
+| `waitingForGameFocus` | `true` while the state is `awaitingconfirmation` |
+| `finishingStage`, `finishingProgress` | Present only while `finishing`: stage is `encoding`, `audio`, `overlays`, or `composing`; progress is `0..1` when the stage can report it, otherwise `null` |
+| `error` | Legacy error text (falls back to `message` when `errorMessage` is null) |
+| `errorMessage` | Failure message when the job failed, otherwise `null` |
+| `errorCode`, `errorDetails` | Structured failure code and `{ code, message, field, line, file }` details when available |
+
+When `totalFrames` is zero, `progress` is `0.0`. Otherwise it is `capturedFrames / totalFrames`, clamped to `0..1`.
+
 ### Job states
 
 ```text
@@ -232,13 +258,13 @@ queued → loading → preparing → rendering → finishing → completed
 | `loading` | Loading the level editor and level file |
 | `preparing` | Preparing the camera, audio, FFmpeg, encoder smoke test, and render state |
 | `rendering` | Generating video frames |
-| `finishing` | Draining readbacks, finalizing FFmpeg, and muxing audio |
-| `awaitingconfirmation` | Hardware encoder failed its smoke test and is waiting for user approval to use Software for this render |
+| `finishing` | Finalizing the container, encoding/muxing audio, waiting for host overlay videos, and composing media on a background worker while the game keeps drawing. `finishingStage` and `finishingProgress` describe the current step. |
+| `awaitingconfirmation` | Hardware encoder failed its smoke test and is waiting for user approval in the game window to use Software for this render |
 | `completed` | The final selected video is ready |
-| `failed` | The job ended with an error; `error` contains the message |
+| `failed` | The job ended with an error; `error`, `errorMessage`, `errorCode`, and `errorDetails` describe it |
 | `cancelled` | The job was cancelled by the user or force-cancelled |
 
-When `totalFrames` is zero, `progress` is `0.0`. Otherwise it is `capturedFrames / totalFrames`, clamped to `0..1`.
+`cancelling` is not a persisted job state; it is the transient acknowledgement returned by the cancel endpoint until the renderer processes the cancellation.
 
 ## 6. List jobs
 
@@ -281,7 +307,7 @@ GET /render/{id}/download HTTP/1.1
 Host: 127.0.0.1:1108
 ```
 
-For a completed job, the server returns the selected video with `Content-Type: video/mp4` or `video/webm` and an attachment `Content-Disposition`. A render cannot be downloaded before it completes.
+For a completed job, the server returns the selected video with an attachment `Content-Disposition` and the container MIME type: `video/mp4` (MP4), `video/webm` (WebM), `video/quicktime` (MOV), `video/x-matroska` (MKV), or `video/mp2t` (MPEG-TS). A render cannot be downloaded before it completes.
 
 | Situation | Status |
 | --- | ---: |
@@ -326,7 +352,7 @@ Error responses generally have this shape:
 
 | Status | Situation |
 | ---: | --- |
-| `400` | Missing level path, missing file, or invalid option |
+| `400` | Missing level path, missing file, invalid option, or a request containing the unsupported `replayManifestPath` field |
 | `404` | Unknown endpoint or job ID |
 | `409` | Another render is running, terminal job cancellation, or missing terminal output |
 | `413` | JSON request body is larger than 1 MiB |
@@ -380,6 +406,7 @@ console.log(await renderBga('C:/Levels/MyLevel.adofai'));
 
 - RPC enqueues render work onto the game's Unity main thread. A `202` response does not mean that level loading has finished.
 - Only one render can run at a time.
-- The output directory comes from the Unity Mod Manager settings. RPC does not provide an output-directory override.
+- The output directory comes from the Unity Mod Manager settings. RPC does not provide an output-directory override (only the C# `StartHostedReplay` API accepts `outputDirectory`).
 - `bgaMode` excludes tiles, planets, and gameplay hit sounds; it does not disable the music. Send `captureAudio: false` to exclude captured audio as well.
+- A job needs user interaction in the game window when it reaches `awaitingconfirmation` (hardware encoder fallback) or when FFmpeg installation consent is required; batch-mode automation should make sure FFmpeg is installed and a working encoder backend is available.
 - The server binds to loopback only, but any local process that can reach it may submit a local `levelPath` and control rendering. Keep RPC disabled in untrusted local environments.

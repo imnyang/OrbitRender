@@ -14,10 +14,13 @@ ProRes supports the `prores_ks` software encoder and available `prores_videotool
 On macOS, H.264 and HEVC can also be encoded with Apple VideoToolbox (`h264_videotoolbox`, `hevc_videotoolbox`). They are offered after a successful encoding probe, and Auto prefers them, as it prefers the GPU encoder on other systems. VideoToolbox H.264 has no 10-bit profile, so 10-bit H.264 is encoded in software (`libx264`); 10-bit HEVC is encoded as Main 10.
 
 FFV1 is a lossless codec that preserves every pixel exactly. It is written to MKV with software encoding; bitrate and encoding speed do not apply. When the FFmpeg build and GPU provide the Vulkan FFV1 encoder (`ffv1_vulkan`), it is offered in the encoder dropdown after an availability probe, and [Auto] prefers it — this path uploads the native RGB surface and preserves chroma resolution exactly. Aligned lossless audio (FLAC) can be selected as well. Files are very large, making it best suited as a master for editing or re-encoding.
-- **Audio Capture** — Capture in-game audio and encode it using AAC or Opus
-- **BGA Mode** — Render backgrounds without tiles, planets, or gameplay effects
+
+Software AV1 uses `libsvtav1` first and automatically falls back to `libaom-av1` when the FFmpeg build does not include SVT-AV1. For 8-bit 4:2:0 output, OrbitRender can convert frames to NV12 on the GPU to reduce readback and FFmpeg input work; if the GPU, shader, color space, resolution, or encoder does not support it, the render automatically falls back to RGB input. 10-bit, ProRes, and Vulkan FFV1 output use the RGB input path.
+
+- **Audio Capture** — Capture in-game audio and encode it using AAC or Opus; FLAC (lossless) is also available for MKV and MOV
+- **BGA Mode** — Render backgrounds without tiles, planets, gameplay effects, or hit sounds
 - **Presets** — Built-in presets and the ability to save custom presets
-- **Real-Time Progress** — Rendering speed, progress, estimated completion time, and live preview
+- **Real-Time Progress** — Rendering speed, progress, estimated completion time, live preview, and video playback on the completion screen
 - **RPC API** — Automate rendering through a local HTTP API
 - **Automatic Updates** — Check for and install updates from official GitHub releases
 
@@ -41,17 +44,19 @@ For six seconds after audio capture ends, OrbitRender checks whether the live au
 
 The default output folder is `~/Videos/A Dance of Fire and Ice/OrbitRender`. Enter an **Output folder** or choose one with Browse in the F6 export dialog or OrbitRender's basic settings in Unity Mod Manager. Both use the same setting; clear the field to use the default.
 
-Export settings show estimated video size, temporary storage requirements and available disk space. Storage is checked again once playback timing is known. ProRes estimates are conservative, not guaranteed sizes.
+Export settings show estimated video size, temporary storage requirements and available disk space. Storage is checked again once playback timing is known. ProRes and FFV1 estimates are conservative, not guaranteed sizes.
 
 Advanced export settings offer FFmpeg CPU frame pool budgets of 64, 256 (default), or 512 MiB. GPU/native encoder allocations are additional; at least one frame is allocated even if it exceeds the budget.
 
+If the game window stays unfocused or minimized for five seconds during a render, OrbitRender shows a notice that render speed may be reduced. Focusing the game window dismisses the notice and restores render speed.
+
 If audio muxing fails after video encoding finishes, the video, WAV and `.recovery.json` are preserved. Use **Retry audio mux** in the error dialog or select the recovery file in advanced export settings after restarting. Keep the bundle in the same folder. Successful recovery cleans up intermediate files and never overwrites an existing final video.
-
-
 
 Export inputs show inline errors and focus the first invalid field when submitted. FPS, bit depth, encoder, and audio settings include explanations and compatibility guidance.
 
 Use **Add to queue** or the **Queue** tab to register full-map or selection renders with different settings for the currently open map. Settings and output folders are captured when added. Reorder, remove, run sequentially, or pause after the current render. Failure or cancellation preserves waiting jobs and pauses the queue; changing maps also pauses it. The list lasts for the current game session.
+
+The export dialog lets you turn the completion screen on or off. The completion screen supports `Space`/`K` play/pause, arrow-key seeking, `,`/`.` frame stepping, `F` to expand the player, and `Esc` to close.
 
 Render error dialogs offer **Copy diagnostic information** to copy the error, output settings, encoder, system/GPU details and file paths to the clipboard. Reports are not sent automatically.
 
@@ -59,12 +64,14 @@ To control rendering from another mod, see the [C# API documentation](docs/CShar
 
 ## Build
 
-Build with `./build.ps1` or `GAME_DIR="/path/to/game" bash ./build.sh`. Building from Rider also creates `Build/OrbitRender-yyyyMMdd-HHmmss-fff.zip` automatically. The ZIP contains the mod DLL, `Info.json`, UI bundles, and license files under `docs/`.
+Build with `./build.ps1` or `GAME_DIR="/path/to/game" bash ./build.sh`. Building from Rider also creates `Build/OrbitRender-yyyyMMdd-HHmmss-fff.zip` automatically. The ZIP contains the mod DLL, `Info.json`, UI bundles, and license files under `docs/`. Translation files are embedded in the mod DLL and are not separate ZIP files.
 
-UI Toolkit bundles are built by `UiToolkitRuntime/build-assets.ps1` or `UiToolkitRuntime/build-assets.sh` using the Unity Editor. The editor is resolved from `-UnityEditor`, the `UNITY_EDITOR` environment variable, `PATH`, or the default Unity Hub install location. Build scripts leave up-to-date bundles alone, and Debug builds require only the current platform bundle. For all platform bundles, build with `UI_PLATFORMS=all` or download the CI `ui-bundles` artifact and extract it into `OrbitRender/bin/Release/ui/`; then C# can be built without Unity installed.
+UI Toolkit bundles are built by `UiToolkitRuntime/build-assets.ps1` or `UiToolkitRuntime/build-assets.sh` using the Unity Editor. The editor is resolved from `-UnityEditor`/`--unity`, the `UNITY_EDITOR` environment variable, `PATH`, or the default Unity Hub install location. Build scripts leave up-to-date bundles alone, and Debug builds require only the current platform bundle. For all platform bundles, build with `UI_PLATFORMS=all` (bash) or `-UiPlatforms all` (PowerShell), or download the CI `ui-bundles` artifact and extract it into `OrbitRender/bin/Release/ui/`; then C# can be built without Unity installed.
 
 ## License
 
-OrbitRender is licensed under the GNU General Public License v3.0 (`GPL-3.0-only`) with an additional linking exception for A Dance of Fire and Ice and its associated runtime components.
+OrbitRender is licensed under the GNU General Public License v3.0
+(`GPL-3.0-only`) with an additional linking exception for
+A Dance of Fire and Ice and its associated runtime components.
 
-See [LICENSE](./LICENSE) and [LICENSE-EXCEPTION](./LICENSE-EXCEPTION).
+See [LICENSE.md](./LICENSE.md) and [LICENSE-EXCEPTION](./LICENSE-EXCEPTION).
