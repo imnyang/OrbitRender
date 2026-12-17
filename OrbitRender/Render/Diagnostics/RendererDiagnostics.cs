@@ -18,18 +18,6 @@ namespace OrbitRender.Render.Diagnostics
         private readonly List<string> lines = new List<string>();
         internal int Errors { get; private set; }
         internal int Warnings { get; private set; }
-        internal bool HasErrors => Errors > 0;
-        internal string Summary
-        {
-            get
-            {
-                if (Errors > 0)
-                    return Localization.FormatWithCurrentCulture("diagnostics-found-value-error-s-and-value-warning-s", Errors, Warnings);
-                if (Warnings > 0)
-                    return Localization.FormatWithCurrentCulture("diagnostics-passed-with-value-warning-s", Warnings);
-                return Localization.Get("all-diagnostics-passed");
-            }
-        }
         internal string Report => string.Join(Environment.NewLine, lines.ToArray());
 
         internal void Info(string message) { lines.Add("[INFO] " + message); }

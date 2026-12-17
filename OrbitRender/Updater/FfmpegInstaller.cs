@@ -541,12 +541,6 @@ namespace OrbitRender
             }
         }
 
-        // Kept for callers built against the previous installer API.
-        internal static string GetBundledExecutable(string modPath)
-        {
-            return GetInstalledExecutable();
-        }
-
         // TUFReplay checks the shared folder when the game starts and hands its FFmpeg to
         // mods that make overlay videos. Tell it when this mod fills the folder later, so
         // it does not wait for a restart.

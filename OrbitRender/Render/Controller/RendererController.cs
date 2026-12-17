@@ -110,7 +110,6 @@ namespace OrbitRender.Render.Controller
         private RenderRun run;
         private RenderMedia media;
         internal RenderMedia Media => media ?? (media = new RenderMedia(this));
-        internal RenderRun CurrentRun => run;
         internal int? RandomSeedForRun => run?.RandomSeed;
         internal RenderProfile CompletedProfile => run?.Profile;
         internal double? FinishingProgress => run?.FinishingProgress;

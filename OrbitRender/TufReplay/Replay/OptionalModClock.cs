@@ -209,11 +209,4 @@ internal sealed class OptionalModClock : IDisposable
         // those stable callbacks resume native input/time while rendering is idle.
         if (active == this) active = null;
     }
-    internal static void Shutdown()
-    {
-        active = null;
-        harmony.UnpatchAll(harmony.Id);
-        lock (replacements) replacements.Clear();
-        queuePlan = null;
-    }
 }

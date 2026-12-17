@@ -210,14 +210,6 @@ namespace OrbitRender.Render.Controller
         // Replays keep the recorded input offset so judgments match the run.
         // ADOFAI draws the planets one input offset behind the song it mixes,
         // so all output audio starts that much later to stay on the picture.
-        internal bool HasReplayMedia(RenderRun run) => run?.ReplayRequest?.HasMedia == true;
-
-        internal void PublishReplayVideo(RenderRun run, string input, bool hasGameAudio)
-        {
-            var publisher = new ReplayVideoPublisher(controller.FFmpegPath, run.ReplayRequest, run.ReplayDriver,
-                run.Profile, run.ReplayAudioDelaySeconds);
-            publisher.Publish(input, run.OutputPath, run.CapturedFrames, hasGameAudio);
-        }
 
         internal void ScheduleAudio(RenderRun run, scrConductor conductor)
         {

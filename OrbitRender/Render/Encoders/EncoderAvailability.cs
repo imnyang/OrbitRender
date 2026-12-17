@@ -42,13 +42,6 @@ namespace OrbitRender.Render.Encoders
                 .Select(codec => Get(executable, codec, depth, container, proResProfile)).ToArray());
         }
 
-        internal static int SelectionIndex(Choice[] choices, VideoCodec codec, VideoEncoder encoder)
-        {
-            var index = Array.FindIndex(choices, c => c.Codec == codec && c.Encoder == encoder);
-            if (index < 0) index = Array.FindIndex(choices, c => c.Codec == codec && c.Encoder == VideoEncoder.Auto);
-            return index < 0 ? 0 : index;
-        }
-
         private static readonly Dictionary<string, Result> Cache = new Dictionary<string, Result>();
         private static readonly SemaphoreSlim ProbeSlot = new SemaphoreSlim(2, 2);
         internal static void Refresh() { lock (Cache) Cache.Clear(); }
