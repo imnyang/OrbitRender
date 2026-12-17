@@ -327,41 +327,6 @@ namespace OrbitRender.Core.Settings
             WaitingForExportHotkey = false;
         }
 
-        internal void ResetToDefaults()
-        {
-            Preset = RendererPreset.FullHD;
-            Width = 1920;
-            Height = 1080;
-            Fps = 60;
-            VideoFps = 60;
-            BitrateMbps = 36;
-            EndDelaySeconds = 2f;
-            CaptureAudio = true;
-            AudioGainDb = 0f;
-            AudioCodec = AudioCodec.AAC;
-            ShowRenderPreview = true;
-            ShowCompletionScreen = true;
-            BufferPolicy = FrameBufferPolicy.Balanced;
-            BgaMode = false;
-            ShowPlanetRings = true;
-            ShowSongTitle = true;
-            ShowCountdown = true;
-            ShowResultText = true;
-            ShowHitJudgments = false;
-            ShowModOverlay = false;
-            ShowAllGameplayHud = false;
-            Encoding = EncoderSpeed.Quality;
-            Encoder = VideoEncoder.Auto;
-            Codec = VideoCodec.H264;
-            BitDepth = VideoBitDepth.Eight;
-            ProResProfile = ProResProfile.HQ;
-            OutputDirectory = string.Empty;
-            FileNameFormat = OutputFormat.DefaultFileName;
-            Container = VideoContainer.Auto;
-            OpenOutputFolder = true;
-            FfmpegExecutable = string.Empty;
-        }
-
         internal RenderProfile ResolveProfile()
         {
             return ResolveProfile(null, null, null, null, null, null, null, null, null);

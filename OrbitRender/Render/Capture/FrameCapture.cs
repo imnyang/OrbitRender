@@ -213,7 +213,6 @@ namespace OrbitRender.Render.Capture
                 return entries.Count == 0 ? "none" : string.Join(", ", entries);
             }
         }
-        internal string RawFrameFormat => encoder.RawInputFormat;
         private readonly bool manualGameplay = Main.IsBatchMode
             ? Environment.GetEnvironmentVariable("ORBITRENDER_MANUAL_CAMERAS") != "0"
             : Environment.GetEnvironmentVariable("ORBITRENDER_MANUAL_CAMERAS") == "1";

@@ -149,13 +149,5 @@ namespace OrbitRender.Core.Settings
             return null;
         }
 
-        internal static string Rename(RendererSettings settings, UserRenderPreset preset, string name)
-        {
-            if (preset == null || !Items(settings).Contains(preset)) return "user-preset-missing";
-            var error = ValidateName(settings, name, preset);
-            if (error != null) return error;
-            preset.Name = name.Trim();
-            return null;
-        }
     }
 }
