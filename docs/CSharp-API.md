@@ -92,6 +92,8 @@ string json = (string)start.Invoke(null, new object[] { request, host });
   "bitDepth": 8,
   "captureAudio": true,
   "audioGainDb": 0,
+  "audioCodec": "AAC",
+  "proResProfile": "HQ",
   "endDelaySeconds": 2,
   "bgaMode": false,
   "showPlanetRings": true,
@@ -111,15 +113,15 @@ string json = (string)start.Invoke(null, new object[] { request, host });
 | 완료 화면 | `noPreview` (`true`이면 렌더 완료 화면을 표시하지 않음) |
 | 화면과 프레임 | `preset`, `width`, `height`, `targetFps`, `videoFps`, `endDelaySeconds` |
 | 영상 인코딩 | `bitrateMbps` 또는 `bitrateKbps`, `videoCodec`, `bitDepth`, `audioCodec`, `proResProfile` |
-| 오디오 | `captureAudio`, `audioGainDb` |
-| 랜덤 시드 | `RandomSeed`에 지정한 32비트 정수로 Unity 난수와 자동 시드 파티클을 초기화합니다. 맵에 명시된 파티클 시드가 우선합니다. |
+| 오디오 | `captureAudio`, `audioGainDb`. `audioCodec`은 `Auto`, `AAC`, `Opus`, `Flac` 중 하나이며 현재 컨테이너가 지원해야 합니다(FLAC은 MKV/MOV 전용, Opus는 MP4/MKV/WebM). |
+| 랜덤 시드 | `options.randomSeed`에 지정한 32비트 정수로 Unity 난수와 자동 시드 파티클을 초기화합니다. 맵에 명시된 파티클 시드가 우선합니다. |
 | 표시 | `bgaMode`, `showPlanetRings`, `showSongTitle`, `showCountdown`, `showResultText`, `showHitJudgments`, `showModOverlay` |
 
 `width`, `height`, `targetFps`, `videoFps`, `bitrateMbps`, `bitrateKbps`, `bitDepth`, `videoCodec`, `audioCodec`는 범위를 벗어나면 `render_options_invalid`로 즉시 거부됩니다. `preset`은 `Custom`, `Preview`, `FullHD`, `QHD`, `UHD4K` 중 하나입니다. 리플레이 렌더는 게임플레이 HUD를 항상 모두 표시합니다.
 
 `bitrateKbps`(1000~200000)는 1 Mbps보다 세밀한 비트레이트입니다. FFmpeg는 이 값 그대로 인코딩하고, 정수 Mbps만 받는 곳(네이티브 NVENC 인코더, 파일 이름의 `{bitrate}`)은 가장 가까운 Mbps로 반올림한 값을 씁니다. `bitrateMbps`와 함께 지정하면 `bitrateMbps × 1000`과 같아야 하며, 다르면 `render_options_invalid`로 거부됩니다.
 
-`Begin`에는 종료 지연이 전달되지 않습니다. 호스트가 종료 시각을 계산할 때 쓸 값은 `options.endDelaySeconds`로 직접 지정하세요. 생략하면 OrbitRender는 사용자 설정값을 쓰므로 호스트는 그 값을 알 수 없습니다.
+`Begin`의 콜백에는 종료 지연값이 따로 전달되지 않습니다. 호스트는 종료 시각을 직접 계산해 `setEndTimeSeconds(videoSeconds)` 또는 `requestStopAfterSeconds(tailSeconds)`로 넘겨야 하며, 지연 시간이 필요하면 `options.endDelaySeconds`를 호스트 쪽에서도 읽어 사용하세요. 생략하면 OrbitRender는 사용자 설정값을 쓰므로 호스트는 그 값을 알 수 없습니다.
 
 ## 호스트 계약
 
@@ -222,6 +224,11 @@ StartHostedReplay ─ 레벨 열기 ─ 인코더 확인
 
 `job` 스냅샷 필드는 `id`, `state`, `progress`, `capturedFrames`, `totalFrames`, `outputPath`, `warnings`, `waitingForGameFocus`, `errorCode`, `errorMessage`, `errorDetails`, `message`, `levelPath`, `updatedUtc`, `finishingStage`, `finishingProgress`입니다.
 
+- `message`는 현재 상태 설명이고, `warnings`는 요청의 `warnings`를 그대로 옮긴 배열입니다.
+- `error`는 이전 호출자와의 호환을 위해 남아 있으며 `errorMessage`가 없으면 `message`를 돌려줍니다. 구조화된 실패는 `errorCode`와 `errorDetails`(`code`, `message`, `field`, `line`, `file`)를 확인하세요.
+- `waitingForGameFocus`는 `awaitingconfirmation` 상태일 때만 `true`입니다.
+- `finishingStage`/`finishingProgress`는 `finishing` 상태에서만 채워집니다. 단계는 `encoding`, `audio`, `overlays`, `composing` 중 하나이며, 진행률을 알 수 있는 단계(주로 `composing`)에서는 0..1 값을, 그 외에는 `null`을 돌려줍니다.
+
 `state`는 다음 중 하나입니다.
 
 | 상태 | 의미 |
@@ -229,7 +236,7 @@ StartHostedReplay ─ 레벨 열기 ─ 인코더 확인
 | `queued` / `loading` | 작업이 등록되었고 레벨을 여는 중 |
 | `preparing` | 렌더 준비(설정·인코더 확인) |
 | `rendering` | 프레임 캡처 중 |
-| `finishing` | 오디오·영상 합성 중 |
+| `finishing` | 인코딩 마무리, 오디오 결합, 호스트 오버레이 영상 대기와 합성이 백그라운드 작업자에서 진행되는 중. 게임 화면은 계속 그려집니다. |
 | `awaitingconfirmation` | 게임 창에서 인코더 대체 확인을 기다리는 중. `waitingForGameFocus`가 `true`입니다. |
 | `completed` | 완료. `outputPath`에 결과 파일이 있습니다. |
 | `failed` | 실패. `errorCode`, `errorMessage`, `errorDetails`를 확인하세요. |
@@ -260,6 +267,10 @@ string cancelled = RenderApi.Cancel(jobId);    // 취소 요청 후의 스냅샷
 | `render_start_tile_invalid` | `startTile`이 음수 |
 | `render_media_file_invalid` / `render_media_file_missing` / `render_media_file_unreadable` | 미디어 경로가 절대 경로가 아니거나 파일이 비어 있음 / 파일이 없음 / 읽을 수 없음. `field`는 `media.webcam.path` 같은 위치, `file`은 경로입니다. |
 | `render_options_invalid` | 옵션 값이 범위를 벗어남 |
+| `render_replay_manifest_unsupported` | `replayManifestPath` 옵션은 더 이상 지원되지 않음 |
+| `render_encoder_unavailable` | 선택한 인코더를 사용할 수 없고 자동 대체도 실패함 |
+| `render_preparation_timeout` | 레벨 준비 등이 제한 시간 안에 끝나지 않음 |
+| `render_failed` / `render_cancelled` | 렌더가 실패하거나 취소됨 |
 | `render_job_unknown` / `render_job_finished` | 작업 ID를 찾을 수 없거나 이미 종료됨 |
 | `render_wrong_thread` | Unity 메인 스레드가 아닌 곳에서 호출함 |
 | `render_internal_error` | OrbitRender 내부 예외 |
@@ -269,7 +280,7 @@ string cancelled = RenderApi.Cancel(jobId);    // 취소 요청 후의 스냅샷
 ## 작업 수명과 정리
 
 - 한 번에 하나의 작업만 실행합니다.
-- 종료된 작업의 상태는 1시간 동안 유지된 뒤 정리됩니다.
+- 종료된 작업의 상태는 1시간 동안 유지된 뒤 정리됩니다. 작업이 64개를 넘으면 오래된 종료 작업부터 먼저 정리됩니다.
 - 결과 파일은 호출자가 관리합니다. `outputPath`를 직접 읽고, 이동·삭제도 호출자 책임입니다.
 - `media` 파일과 `GetOverlayVideos`로 넘긴 영상은 렌더 마지막 단계에서 읽으므로 작업이 종료 상태가 된 뒤에(또는 `End` 이후에) 정리하세요.
 

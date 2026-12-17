@@ -34,29 +34,7 @@ namespace OrbitRender.Render.Controller
 
             if (State == RenderState.Rendering)
             {
-                try
-                {
-                    if (replaySession != null && replayFrameUnityIndex >= 0 && Time.frameCount >= replayFrameUnityIndex)
-                    {
-                        replayFrameUnityIndex = -1;
-                        replaySession.AfterFrame();
-                    }
-                    var start = System.Diagnostics.Stopwatch.GetTimestamp();
-                    bga?.Apply();
-                    var next = System.Diagnostics.Stopwatch.GetTimestamp();
-                    bgaTicks += next - start;
-                    planetColors?.Apply();
-                    planetRings?.Apply();
-                    start = System.Diagnostics.Stopwatch.GetTimestamp();
-                    ringTicks += start - next;
-                    defaultText?.Apply();
-                    next = System.Diagnostics.Stopwatch.GetTimestamp();
-                    textTicks += next - start;
-                    ApplyFramePacing();
-                    next = System.Diagnostics.Stopwatch.GetTimestamp();
-                    capture.Bind();
-                    cameraBindTicks += System.Diagnostics.Stopwatch.GetTimestamp() - next;
-                }
+                try { run?.ApplyLateUpdateRendering(); }
                 catch (Exception ex) { Fail(ex); StopAndClean(); }
                 TrackBackgroundFocus();
             }
@@ -67,16 +45,11 @@ namespace OrbitRender.Render.Controller
                     Main.Settings == null ? "F6" : Main.Settings.FormatExportHotkey());
             }
 
-            if (State == RenderState.Rendering && planetColors == null && fireColorForRun != null)
-                planetColors = new PlanetColorRenderState(fireColorForRun, iceColorForRun);
+            if (State == RenderState.Rendering) run?.EnsurePlanetColors();
             var uiStart = System.Diagnostics.Stopwatch.GetTimestamp();
             Presenter.SyncProgressWindow(this);
             var uiElapsed = System.Diagnostics.Stopwatch.GetTimestamp() - uiStart;
-            if (State == RenderState.Rendering)
-            {
-                previewUiTicks += uiElapsed;
-                progressUiTicks += uiElapsed;
-            }
+            if (State == RenderState.Rendering) run?.RecordUiTicks(uiElapsed);
         }
 
         [DllImport("user32.dll")]
@@ -132,7 +105,8 @@ namespace OrbitRender.Render.Controller
                 recoveryRunning = false;
                 if (recoveryResult.IsFaulted) Fail(recoveryResult.Exception.GetBaseException());
                 else {
-                    recoveryManifest = null; OutputPath = recoveryResult.Result; State = RenderState.Completed;
+                    var activeRun = run ?? (run = new RenderRun(this, Media));
+                    recoveryManifest = null; activeRun.OutputPath = recoveryResult.Result; State = RenderState.Completed;
                     CompletionVisible = Main.Settings?.ShowCompletionScreen ?? true;
                     Message = Localization.Get("export-complete"); ShowToast(Message, 8f);
                 }
@@ -191,73 +165,5 @@ namespace OrbitRender.Render.Controller
             Cleanup();
             activeRpcJob = null;
         }
-        private void MaximizeRenderPerformance()
-        {
-            try
-            {
-                var process = System.Diagnostics.Process.GetCurrentProcess();
-                processPriorityBefore = process.PriorityClass;
-                if (processPriorityBefore != System.Diagnostics.ProcessPriorityClass.High)
-                {
-                    process.PriorityClass = System.Diagnostics.ProcessPriorityClass.High;
-                    processPriorityChanged = true;
-                }
-            }
-            catch (Exception ex)
-            {
-                Main.Entry.Logger.Log("[Render] Could not raise renderer process priority: " + ex.Message);
-            }
-        }
-
-        private void PrepareAudioConfiguration()
-        {
-            if (!captureAudioForRun) return;
-            try
-            {
-                var configuration = AudioSettings.GetConfiguration();
-                Main.Entry.Logger.Log("[Render] Unity audio configuration: " + configuration.sampleRate
-                    + " Hz, DSP buffer=" + configuration.dspBufferSize + " samples, real voices="
-                    + configuration.numRealVoices + ", virtual voices=" + configuration.numVirtualVoices + ".");
-                var requestedBuffer = RecommendedAudioDspBufferSize(configuration.sampleRate,
-                    profile != null ? profile.VideoFps : 60);
-                if (requestedBuffer <= 0 || configuration.dspBufferSize <= requestedBuffer) return;
-
-                // A DSP block larger than a video frame can make AudioRenderer return no samples.
-                // RenderGameState restores the original buffer size after capture.
-                configuration.dspBufferSize = requestedBuffer;
-                var reset = AudioSettings.Reset(configuration);
-                var actual = AudioSettings.GetConfiguration();
-                Main.Entry.Logger.Log("[Render] Renderer audio DSP buffer request: " + requestedBuffer
-                    + " samples for InGame FPS " + (profile != null ? profile.TargetFps.ToString() : "60")
-                    + ", reset=" + reset + ", actual=" + actual.dspBufferSize + ".");
-            }
-            catch (System.Exception ex)
-            {
-                Main.Entry.Logger.Log("[Render] Could not normalize the Unity audio DSP buffer: " + ex.Message);
-            }
-        }
-
-        private static int RecommendedAudioDspBufferSize(int sampleRate, int targetFps)
-        {
-            if (sampleRate <= 0 || targetFps <= 0) return 0;
-            var samplesPerTargetFrame = sampleRate / (double)targetFps;
-            // Unity supports 32-sample DSP buffers on the desktop target.
-            // InGame FPS can reach 1024, where one 48 kHz frame is only
-            // about 47 samples; starting at 64 would make the DSP block
-            // larger than a capture frame again.
-            var result = 32;
-            while (result < 512 && result * 2 <= samplesPerTargetFrame)
-                result *= 2;
-            return result;
-        }
-
-        private void RestoreRenderPerformance()
-        {
-            if (!processPriorityChanged) return;
-            try { System.Diagnostics.Process.GetCurrentProcess().PriorityClass = processPriorityBefore; }
-            catch (Exception ex) { Main.Entry.Logger.Log("[Render] Could not restore renderer process priority: " + ex.Message); }
-            finally { processPriorityChanged = false; }
-        }
-
     }
 }

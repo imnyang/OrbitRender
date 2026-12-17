@@ -217,7 +217,7 @@ namespace OrbitRender.Render.Controller
             else throw new InvalidOperationException("The game loader is not ready.");
         }
 
-        private static bool PathsEqual(string left, string right)
+        internal static bool PathsEqual(string left, string right)
         {
             if (string.IsNullOrEmpty(left) || string.IsNullOrEmpty(right)) return false;
             var comparison = Path.DirectorySeparatorChar == '\\' ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
@@ -265,7 +265,7 @@ namespace OrbitRender.Render.Controller
                 else return;
                 if (!Queue.IsRunning && State == RenderState.Completed)
                 {
-                    CompletionVisible = !noPreviewForRun;
+                    CompletionVisible = !(run?.NoPreviewForRun ?? true);
                     if (finished.Options.OpenOutputFolder == true) OpenOutputFolder();
                 }
             }
@@ -292,6 +292,9 @@ namespace OrbitRender.Render.Controller
 
         private string BuildDiagnosticReport(Exception error)
         {
+            var activeRun = run;
+            var profile = activeRun?.Profile;
+            var replayRequest = activeRun?.ReplayRequest;
             var report = new System.Text.StringBuilder();
             report.AppendLine("OrbitRender " + (Main.Entry?.Info.Version ?? "unknown (mod metadata unavailable)"));
             report.AppendLine("Time: " + DateTime.Now.ToString("O"));
@@ -299,12 +302,13 @@ namespace OrbitRender.Render.Controller
             report.AppendLine("System: " + SystemInfo.operatingSystem + "; Unity " + Application.unityVersion);
             report.AppendLine("GPU: " + SystemInfo.graphicsDeviceName + "; " + SystemInfo.graphicsDeviceType);
             report.AppendLine("State: " + State + "; frames " + CapturedFrames + "/" + TotalFrames);
-            report.AppendLine("Stage: " + diagnosticStage + "; elapsed=" + ElapsedSeconds + " s; clock=" + Clock.Time
+            report.AppendLine("Stage: " + (activeRun != null ? activeRun.DiagnosticStage : "not started")
+                + "; elapsed=" + ElapsedSeconds + " s; clock=" + Clock.Time
                 + "; written frames=" + WrittenFrames + "; pending readbacks=" + PendingReadbacks
                 + "; encoder queue=" + EncoderQueueDepth);
-            report.Append(DiagnosticContext.Storage(outputDirectoryForRun ?? Main.Settings?.ResolveOutputDirectory()));
+            report.Append(DiagnosticContext.Storage(activeRun?.OutputDirectoryForRun ?? Main.Settings?.ResolveOutputDirectory()));
             report.AppendLine("Render mode: " + (replayRequest != null ? "hosted replay" : "level / editor")
-                + "; time controlled=" + ControlsTime + "; editor ready=" + editorStateReady);
+                + "; time controlled=" + ControlsTime + "; editor ready=" + (activeRun?.EditorStateReady ?? true));
             if (replayRequest != null)
             {
                 report.AppendLine("Replay: level=" + replayRequest.LevelPath + "; SHA256=" + replayRequest.LevelFileSha256
@@ -312,7 +316,7 @@ namespace OrbitRender.Render.Controller
                     + "; won time us=" + replayRequest.WonTimeUs + "; recorded media=" + replayRequest.HasMedia);
                 report.AppendLine("Replay warnings: " + string.Join("; ", replayRequest.Warnings));
             }
-            var diagnosticLevel = level ?? (ADOBase.editor != null ? ADOBase.editor.customLevel : ADOBase.customLevel);
+            var diagnosticLevel = activeRun?.Level ?? (ADOBase.editor != null ? ADOBase.editor.customLevel : ADOBase.customLevel);
             report.AppendLine("Level: " + (diagnosticLevel != null ? diagnosticLevel.levelPath : "not resolved"));
             report.AppendLine("Output: " + (string.IsNullOrEmpty(OutputPath) ? "not allocated yet" : OutputPath));
             report.AppendLine("FFmpeg: " + FFmpegPath);
@@ -321,9 +325,10 @@ namespace OrbitRender.Render.Controller
                     "Profile: {0}x{1}; game {2} FPS; video {3} FPS; {4} Mbps; {5}; {6}; {7}; {8}",
                     profile.Width, profile.Height, profile.TargetFps, profile.VideoFps, profile.BitrateMbps,
                     profile.FfmpegCodec, profile.PixelFormat, profile.ContainerExtension, profile.FfmpegPreset));
-            report.AppendLine("Audio: " + captureAudioForRun + "; gain " + audioGainDbForRun
+            report.AppendLine("Audio: " + Media.CaptureAudio + "; gain " + Media.AudioGainDb
                 + "; codec " + (profile != null ? profile.AudioCodec.ToString() : ""));
-            report.AppendLine("BGA: " + bgaModeForRun + "; buffers: " + bufferPolicyForRun);
+            report.AppendLine("BGA: " + (activeRun?.BgaModeForRun ?? false) + "; buffers: "
+                + (activeRun != null ? activeRun.BufferPolicyForRun.ToString() : "none"));
             report.AppendLine("Queue: " + (Queue.Active != null ? Queue.Active.Label : "none"));
             report.AppendLine("Encoder fallback: " + (string.IsNullOrEmpty(encoderFallbackReason) ? "none" : encoderFallbackReason));
             report.AppendLine("Recovery: " + (recoveryManifest ?? (preserveRecovery ? OutputPath + RenderRecovery.Suffix : "none")));
@@ -332,9 +337,33 @@ namespace OrbitRender.Render.Controller
             for (var cause = error; cause != null; cause = cause.InnerException)
                 if (cause.Data.Contains("OrbitRender.TimingCompatibility"))
                     report.AppendLine("Timing compatibility details:\n" + cause.Data["OrbitRender.TimingCompatibility"]);
-            report.AppendLine(encoder != null ? encoder.DiagnosticReport : "Encoder: not created / already released");
+            report.AppendLine(activeRun?.Encoder != null ? activeRun.Encoder.DiagnosticReport : "Encoder: not created / already released");
             report.AppendLine(DiagnosticContext.RecentLogs());
             return report.ToString();
+        }
+
+        internal void RetryAudioMux(string manifest)
+        {
+            if (Busy)
+            {
+                if (State == RenderState.Failed && editorRecoveryRoutine != null) pendingRecoveryManifest = manifest;
+                return;
+            }
+            var activeRun = run ?? (run = new RenderRun(this, Media));
+            var executable = ResolveFfmpegExecutable(Main.Settings);
+            recoveryRunning = true;
+            recoveryManifest = manifest;
+            activeRun.PartialPath = activeRun.AudioPath = activeRun.AudioEncodedPath = activeRun.MuxPath = null;
+            activeRun.OutputPath = string.Empty;
+            CompletionVisible = false;
+            activeRun.TotalFrames = activeRun.CapturedFrames = 0;
+            activeRun.ResetRenderTimer();
+            preserveRecovery = false;
+            State = RenderState.Finishing;
+            Message = Localization.Get("recovery-running");
+            ShowToast(Message, 120f, false);
+            System.Threading.Tasks.Task.Run(() => RenderRecovery.Retry(executable, manifest))
+                .ContinueWith(result => recoveryResults.Enqueue(result));
         }
 
         private void UpdateRpcJob()
