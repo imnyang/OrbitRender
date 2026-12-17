@@ -72,8 +72,4 @@ UI Toolkit 번들은 `UiToolkitRuntime/build-assets.ps1` 또는 `UiToolkitRuntim
 
 ## License
 
-OrbitRender is licensed under the GNU General Public License v3.0
-(`GPL-3.0-only`) with an additional linking exception for
-A Dance of Fire and Ice and its associated runtime components.
-
-See [LICENSE.md](./LICENSE.md) and [LICENSE-EXCEPTION](./LICENSE-EXCEPTION).
+OrbitRender is licensed under the [MIT License](./LICENSE).
