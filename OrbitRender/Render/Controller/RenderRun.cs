@@ -116,6 +116,9 @@ namespace OrbitRender.Render.Controller
         internal long TailExtensionFrames { get; set; }
         internal bool OverlayRefreshOnly { get; set; }
 
+        // Replays keep the recorded input offset so judgments match the run.
+        // ADOFAI draws the planets one input offset behind the song it mixes,
+        // so all output audio starts that much later to stay on the picture.
         internal double ReplayAudioDelaySeconds => ReplayRequest != null
             ? ReplayRequest.GameInputOffsetMs / 1000d : 0.0;
         internal long TotalFrames { get; set; }
