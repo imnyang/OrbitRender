@@ -1,0 +1,36 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="Overlay.uss" />
+    <ui:VisualElement name="export-bottom-bar" class="orbit export-bottom-bar">
+        <ui:VisualElement class="export-bottom-output">
+            <ui:VisualElement class="footer-row">
+                <ui:VisualElement class="footer-field">
+                    <ui:Image name="folder-icon" class="footer-icon" scale-mode="ScaleToFit" />
+                    <ui:TextField name="OutputDirectory" class="footer-text" value="L:/Exports" />
+                </ui:VisualElement>
+                <ui:Button name="browse-output" class="footer-button" text="Browse…" />
+            </ui:VisualElement>
+            <ui:Label name="folder-error" class="error" style="display: none;" />
+            <ui:VisualElement class="footer-row">
+                <ui:TextField name="FileNameFormat" class="footer-input" value="{level}/{date}_{time}_{id}" />
+                <ui:VisualElement name="container-slot" class="footer-select">
+                    <ui:DropdownField value="Auto" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:Label name="filename-error" class="error" style="display: none;" />
+            <ui:Label name="container-error" class="error" style="display: none;" />
+            <ui:Label name="filename-preview" class="export-summary export-filename-preview" text="Filename example: Level/2026-12-04_20-25-16.mp4" />
+            <ui:Label name="storage-summary" class="export-summary" text="Full render estimate: video 0.76 GiB / required 2.03 GiB / available 267 GiB" />
+            <ui:Label name="export-message" class="message" style="display: none;" />
+        </ui:VisualElement>
+        <ui:VisualElement class="export-bottom-actions">
+            <ui:VisualElement class="footer-row">
+                <ui:Button name="render" class="primary" text="Export Video" />
+                <ui:Button name="open-queue" text="Open queue" />
+            </ui:VisualElement>
+            <ui:VisualElement class="footer-row">
+                <ui:Button name="save-preset" text="Save preset" />
+                <ui:Button name="cancel" text="Cancel" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

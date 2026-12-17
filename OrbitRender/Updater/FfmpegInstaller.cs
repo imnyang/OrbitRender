@@ -8,6 +8,8 @@ using System.Reflection;
 using System.Text;
 using System.Threading;
 using UnityModManagerNet;
+using OrbitRender.Core;
+using OrbitRender.Core.Settings;
 
 namespace OrbitRender
 {
@@ -132,6 +134,21 @@ namespace OrbitRender
                 var current = Interlocked.CompareExchange(ref state, NotStarted, NotStarted);
                 return current == AwaitingConsent || current == Downloading;
             }
+        }
+
+        // The installer window is not shown on launch. A render or export attempt
+        // raises this flag, so the prompt appears only when the user tries to
+        // render while FFmpeg is still missing.
+        private static int promptRequested;
+
+        internal static bool ShouldShowPrompt
+        {
+            get { return Volatile.Read(ref promptRequested) != 0 && IsInstallPromptVisible; }
+        }
+
+        internal static void RequestPrompt()
+        {
+            Volatile.Write(ref promptRequested, 1);
         }
 
         internal static long DownloadedBytes

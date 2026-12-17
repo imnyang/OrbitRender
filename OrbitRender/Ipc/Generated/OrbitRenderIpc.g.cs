@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using AdofaiIpc;
 using Newtonsoft.Json;
+using OrbitRender.Core.Formats;
 
 namespace OrbitRender.Ipc.Generated;
 

@@ -5,7 +5,7 @@ using System.Reflection;
 using System.Threading;
 using Newtonsoft.Json;
 using UnityModManagerNet;
-using OrbitRender.Renderer;
+using OrbitRender.Render.Controller;
 
 namespace OrbitRender
 {

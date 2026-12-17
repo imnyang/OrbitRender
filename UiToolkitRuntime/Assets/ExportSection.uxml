@@ -1,0 +1,9 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="Overlay.uss" />
+    <ui:VisualElement name="export-section" class="orbit section">
+        <ui:Button name="section-toggle" class="section-header" text="Video">
+            <ui:VisualElement name="section-arrow" class="section-chevron" picking-mode="Ignore" />
+        </ui:Button>
+        <ui:VisualElement name="section-fields" class="section-content" />
+    </ui:VisualElement>
+</ui:UXML>

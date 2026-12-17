@@ -8,8 +8,8 @@ using System.Reflection;
 using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 using HarmonyLib;
-using OrbitRender.Renderer;
 using UnityEngine;
+using OrbitRender.Render.Controller;
 
 namespace TUFReplayRenderer.Replay;
 

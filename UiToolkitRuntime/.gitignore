@@ -1,0 +1,7 @@
+Library/
+Logs/
+UserSettings/
+Temp/
+obj/
+*.log
+UIElementsSchema/

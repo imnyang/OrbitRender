@@ -5,8 +5,15 @@ using HarmonyLib;
 using UnityModManagerNet;
 using UnityEngine;
 using UnityEngine.SceneManagement;
-using OrbitRender.Renderer;
-using OrbitRender.UI;
+using OrbitRender.Core;
+using OrbitRender.Core.Settings;
+using OrbitRender.Patches;
+using OrbitRender.Render.Controller;
+using OrbitRender.Render.Diagnostics;
+using OrbitRender.Render.Jobs;
+using OrbitRender.UI.Export;
+using OrbitRender.UI.Settings;
+using OrbitRender.UI.Toolkit;
 namespace OrbitRender
 {
     [EnableReloading]
@@ -39,12 +46,23 @@ namespace OrbitRender
             }
         }
 
+        internal static bool IsEditorOverlayScene
+        {
+            get
+            {
+                var editor = ADOBase.editor;
+                return SceneManager.GetActiveScene().name == "scnEditor"
+                    && (editor == null || !editor.playMode);
+            }
+        }
+
         public static bool Load(UnityModManager.ModEntry entry)
         {
             Entry = entry;
             DiagnosticContext.Start();
             MainThreadId = Thread.CurrentThread.ManagedThreadId;
             IsBatchMode = Application.isBatchMode;
+            RendererController.Presenter = IsBatchMode ? (IRenderPresenter)NullRenderPresenter.Instance : new OrbitRender.UI.UiRenderPresenter();
             Localization.Initialize(entry.Path);
             try
             {
@@ -71,7 +89,8 @@ namespace OrbitRender
                     {
                         AudioPreview.Stop();
                         ExportVideoDialog.CloseDialog();
-                        NoticeModal.Close();
+                        ModalDialog.CloseAll();
+                        ErrorToast.Close();
                         RendererController.Instance?.StopAndClean();
                     }
                     Enabled = enabled;
@@ -88,14 +107,16 @@ namespace OrbitRender
                 entry.OnUpdate = (mod, deltaTime) =>
                 {
                     UpdateManager.PumpMainThread();
-                    if (!IsBatchMode && !PresetSaveModal.IsOpen && !NoticeModal.IsOpen)
+                    if (!IsBatchMode && !ModalDialog.IsAnyOpen)
                         Settings?.UpdateExportHotkeyCapture();
                 };
                 entry.OnUnload = mod =>
                 {
                     DiagnosticContext.Stop();
                     ExportVideoDialog.CloseDialog();
-                    NoticeModal.Close();
+                    UiToolkitOverlay.Dispose();
+                    ModalDialog.CloseAll();
+                    ErrorToast.Close();
                     AudioPreview.Stop();
                     RendererController.Instance?.StopAndClean();
                     try

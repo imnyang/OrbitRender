@@ -1,0 +1,16 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="Overlay.uss" />
+    <ui:VisualElement name="export-sidebar" class="orbit sidebar">
+        <ui:VisualElement class="header">
+            <ui:Image name="sidebar-logo" class="logo" scale-mode="ScaleToFit" />
+            <ui:Label class="brand" text="OrbitRender" />
+        </ui:VisualElement>
+        <ui:VisualElement class="tab-bar">
+            <ui:VisualElement class="tabs">
+                <ui:Button name="tab-basic" class="selected" text="Basic" />
+                <ui:Button name="tab-game" text="Game" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:ScrollView name="sidebar-fields" class="fields" />
+    </ui:VisualElement>
+</ui:UXML>
