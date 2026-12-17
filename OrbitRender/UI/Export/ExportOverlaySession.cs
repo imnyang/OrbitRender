@@ -80,7 +80,12 @@ namespace OrbitRender.UI.Export
                         var file = FileDialogService.PickFile(OutputDirectory(), "recovery-select");
                         if (!string.IsNullOrEmpty(file)) recoverAudio(file);
                         break;
-                    case ExportActions.QueueUp: case ExportActions.QueueDown: case ExportActions.QueueRemove: case ExportActions.QueueOpen: QueueAction(action, command.Value<string>("id")); break;
+                    case ExportActions.QueueUp:
+                    case ExportActions.QueueDown:
+                    case ExportActions.QueueRemove:
+                    case ExportActions.QueueOpen:
+                        QueueAction(action, command.Value<string>("id"));
+                        break;
                     default: throw new ArgumentException("Unknown overlay action: " + action);
                 }
             }
@@ -105,7 +110,8 @@ namespace OrbitRender.UI.Export
             {
                 var parts = (value.Value<string>() ?? "").Split(':');
                 var available = ExportChoices.AvailableEncoders(draft.Values.BitDepth, draft.Values.Container, draft.Values.ProResProfile);
-                var choice = available.Choices.FirstOrDefault(c => parts.Length == 2 && ((int)c.Codec).ToString() == parts[0] && ((int)c.Encoder).ToString() == parts[1]);
+                var choice = available.Choices.FirstOrDefault(c => parts.Length == 2
+                    && ((int)c.Codec).ToString() == parts[0] && ((int)c.Encoder).ToString() == parts[1]);
                 if (choice == null)
                     throw new ArgumentException(Localization.Get("export-err-no-encoder"));
                 draft.Values.Codec = choice.Codec; draft.Values.Encoder = choice.Encoder; NormalizeAudio(); return;
@@ -150,7 +156,9 @@ namespace OrbitRender.UI.Export
             AudioPreview.Stop();
             if (id != null && id.StartsWith("builtin:", StringComparison.Ordinal))
             {
-                if (!Enum.TryParse(id.Substring(8), out RendererPreset preset) || !Enum.IsDefined(typeof(RendererPreset), preset)) throw new ArgumentException("Invalid preset.");
+                if (!Enum.TryParse(id.Substring(8), out RendererPreset preset)
+                    || !Enum.IsDefined(typeof(RendererPreset), preset))
+                    throw new ArgumentException("Invalid preset.");
                 selectedPreset = null; draft.ApplyPreset(preset); return;
             }
             var name = id != null && id.StartsWith("user:", StringComparison.Ordinal) ? id.Substring(5) : "";
@@ -173,13 +181,23 @@ namespace OrbitRender.UI.Export
                 Focus(FieldKey(first.Field)); throw new ArgumentException(ErrorText(first));
             }
             try { OutputFormat.FileName(draft.Values.FileNameFormat, draft.FilenameVariables(filenameTime, filenameId)); }
-            catch (FormatException error) { tab = 0; Focus("FileNameFormat"); throw new ArgumentException(Localization.Format("filename-template-error", error.Message)); }
+            catch (FormatException error)
+            {
+                tab = 0;
+                Focus("FileNameFormat");
+                throw new ArgumentException(Localization.Format("filename-template-error", error.Message));
+            }
             var options = draft.CreateOptions();
             if (overridePlanetColors) {
                 options.FirePlanetColor = fireColor; options.IcePlanetColor = iceColor;
             }
             try { options.OutputDirectory = OutputDirectory(); }
-            catch (Exception error) { tab = 0; Focus("OutputDirectory"); throw new ArgumentException(Localization.Format("output-folder-invalid", error.Message)); }
+            catch (Exception error)
+            {
+                tab = 0;
+                Focus("OutputDirectory");
+                throw new ArgumentException(Localization.Format("output-folder-invalid", error.Message));
+            }
             if (selection)
             {
                 var selected = SelectedTiles();
@@ -278,7 +296,8 @@ namespace OrbitRender.UI.Export
             if (!draft.Values.CaptureAudio) return;
             if (!ExportDraft.Float(draft.Text["AudioGainDb"], out var gain)) throw new ArgumentException(Localization.Get("export-err-audio-gain"));
             var wasPlaying = AudioPreview.IsActive;
-            if (!AudioPreview.Toggle(gain) && !wasPlaying) throw new InvalidOperationException(AudioPreview.ErrorMessage ?? Localization.Get("audio-preview-unavailable"));
+            if (!AudioPreview.Toggle(gain) && !wasPlaying)
+                throw new InvalidOperationException(AudioPreview.ErrorMessage ?? Localization.Get("audio-preview-unavailable"));
         }
 
         private void InsertVariable(JObject command)
@@ -302,7 +321,10 @@ namespace OrbitRender.UI.Export
                 case ExportActions.QueueUp: RendererController.Queue.Move(item, -1); break;
                 case ExportActions.QueueDown: RendererController.Queue.Move(item, 1); break;
                 case ExportActions.QueueRemove: RendererController.Queue.Remove(item); break;
-                case ExportActions.QueueOpen: if (item.State == QueueItemState.Completed && !string.IsNullOrEmpty(item.Output)) Application.OpenURL(new Uri(item.Output).AbsoluteUri); break;
+                case ExportActions.QueueOpen:
+                    if (item.State == QueueItemState.Completed && !string.IsNullOrEmpty(item.Output))
+                        Application.OpenURL(new Uri(item.Output).AbsoluteUri);
+                    break;
             }
         }
 
