@@ -9,6 +9,18 @@ using OrbitRender.UI.Screens;
 
 namespace OrbitRender.Patches
 {
+    // Harmony prefix shared by the patches that report "no input" (false) while
+    // the render clock owns the frame. Returning false skips the original method.
+    internal static class InputBlockGuard
+    {
+        internal static bool ReturnFalseWhileBlocked(ref bool result)
+        {
+            if (!RendererController.InputBlocked) return true;
+            result = false;
+            return false;
+        }
+    }
+
     [HarmonyPatch]
     internal static class HideJudgmentsPatch
     {
@@ -45,12 +57,7 @@ namespace OrbitRender.Patches
     [HarmonyPatch(typeof(AsyncInputManager), "get_isActive")]
     internal static class SynchronousGameplayPatch
     {
-        static bool Prefix(ref bool __result)
-        {
-            if (!RendererController.InputBlocked) return true;
-            __result = false;
-            return false;
-        }
+        static bool Prefix(ref bool __result) => InputBlockGuard.ReturnFalseWhileBlocked(ref __result);
     }
 
     [HarmonyPatch(typeof(scrController), "UpdateInput")]
@@ -143,12 +150,7 @@ namespace OrbitRender.Patches
             yield return AccessTools.PropertyGetter(typeof(RDInput), "cancelPress");
         }
 
-        static bool Prefix(ref bool __result)
-        {
-            if (!RendererController.InputBlocked) return true;
-            __result = false;
-            return false;
-        }
+        static bool Prefix(ref bool __result) => InputBlockGuard.ReturnFalseWhileBlocked(ref __result);
     }
 
     // AsyncInput is used by editor shortcuts and some UI objects without
@@ -163,12 +165,7 @@ namespace OrbitRender.Patches
                     yield return method;
         }
 
-        static bool Prefix(ref bool __result)
-        {
-            if (!RendererController.InputBlocked) return true;
-            __result = false;
-            return false;
-        }
+        static bool Prefix(ref bool __result) => InputBlockGuard.ReturnFalseWhileBlocked(ref __result);
     }
 
     [HarmonyPatch]
@@ -186,12 +183,7 @@ namespace OrbitRender.Patches
             }
         }
 
-        static bool Prefix(ref bool __result)
-        {
-            if (!RendererController.InputBlocked) return true;
-            __result = false;
-            return false;
-        }
+        static bool Prefix(ref bool __result) => InputBlockGuard.ReturnFalseWhileBlocked(ref __result);
     }
 
     [HarmonyPatch(typeof(scrController), "ProcessKeyInputs")]
@@ -245,12 +237,7 @@ namespace OrbitRender.Patches
     [HarmonyPatch(typeof(RDEditorUtils), "CheckForKeyCombo")]
     internal static class EditorKeyComboPatch
     {
-        static bool Prefix(ref bool __result)
-        {
-            if (!RendererController.InputBlocked) return true;
-            __result = false;
-            return false;
-        }
+        static bool Prefix(ref bool __result) => InputBlockGuard.ReturnFalseWhileBlocked(ref __result);
     }
 
     [HarmonyPatch(typeof(scrTempEscToQuit), "Update")]
@@ -268,12 +255,7 @@ namespace OrbitRender.Patches
     [HarmonyPatch(typeof(scrPlayerManager), "AnyValidInputWasTriggered")]
     internal static class StartAndExitInputPatch
     {
-        static bool Prefix(ref bool __result)
-        {
-            if (!RendererController.InputBlocked) return true;
-            __result = false;
-            return false;
-        }
+        static bool Prefix(ref bool __result) => InputBlockGuard.ReturnFalseWhileBlocked(ref __result);
     }
 
     [HarmonyPatch(typeof(scrController), "TogglePauseGame")]
