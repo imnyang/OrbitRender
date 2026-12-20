@@ -104,20 +104,27 @@ internal sealed class OptionalModClock : IDisposable
                     if (Harmony.GetPatchInfo(method)?.Owners.Contains(harmony.Id) == true) { reused++; continue; }
                     bool consumer = handoff || members.Any(m => m is MethodBase mb && mb.Name == "TryDequeue" && QueueReplacement(mb) != null);
                     try { harmony.Patch(method,
-                        prefix: handoff ? new HarmonyMethod(typeof(OptionalModClock), nameof(EnterHandoff)) : consumer ? new HarmonyMethod(typeof(OptionalModClock), nameof(EnterConsumer)) : null,
+                        prefix: handoff ? new HarmonyMethod(typeof(OptionalModClock), nameof(EnterHandoff))
+                            : consumer ? new HarmonyMethod(typeof(OptionalModClock), nameof(EnterConsumer)) : null,
                         transpiler: new HarmonyMethod(typeof(OptionalModClock), nameof(Rewrite)),
                         finalizer: consumer ? new HarmonyMethod(typeof(OptionalModClock), nameof(LeaveConsumer)) : null); }
                     catch (Exception e) {
                         Main.Entry.Logger.Error("Shared overlay patch failed: " + method.DeclaringType.FullName + "." + method.Name + "\n" + e);
-                        throw new InvalidOperationException("The overlay " + assembly.GetName().Name + " could not use replay input or time. Disable its overlay and try again. " + method.DeclaringType.Name + "." + method.Name + ": " + e.GetBaseException().Message, e);
+                        throw new InvalidOperationException("The overlay " + assembly.GetName().Name
+                            + " could not use replay input or time. Disable its overlay and try again. "
+                            + method.DeclaringType.Name + "." + method.Name + ": " + e.GetBaseException().Message, e);
                     }
                     patched++;
                 }
                 // Discovery details belong in developer logs, not a compatibility
                 // warning that implies named adapters or verified mod support.
-                if (patched + reused != 0) Main.Entry.Logger.Log("Shared overlay runtime: " + assembly.GetName().Name + ", standard API call sites in " + (patched + reused)
-                    + " methods (new=" + patched + ", reused=" + reused + ")"
-                    + ", inline clock copies=" + standardClocks.Keys.Count(member => member.DeclaringType?.Assembly == assembly) + "; game visuals remain unverified.");
+                if (patched + reused != 0)
+                    Main.Entry.Logger.Log("Shared overlay runtime: " + assembly.GetName().Name
+                        + ", standard API call sites in " + (patched + reused)
+                        + " methods (new=" + patched + ", reused=" + reused + ")"
+                        + ", inline clock copies="
+                        + standardClocks.Keys.Count(member => member.DeclaringType?.Assembly == assembly)
+                        + "; game visuals remain unverified.");
             }
             return runtime;
         }
@@ -131,11 +138,16 @@ internal sealed class OptionalModClock : IDisposable
         Add(typeof(Time), "deltaTime", nameof(ScaledDeltaFloat)); Add(typeof(Time), "unscaledDeltaTime", nameof(UnscaledDeltaFloat));
         Add(typeof(Time), "frameCount", nameof(FrameCount));
         Add(typeof(Screen), "width", nameof(ScreenWidth)); Add(typeof(Screen), "height", nameof(ScreenHeight));
-        Add(typeof(Stopwatch), "Elapsed", nameof(WatchElapsed)); Add(typeof(Stopwatch), "ElapsedTicks", nameof(WatchTicks)); Add(typeof(Stopwatch), "ElapsedMilliseconds", nameof(WatchMilliseconds));
-        foreach (var pair in new[] { ("GetTimestamp", nameof(Timestamp)), ("StartNew", nameof(NewWatch)), ("Start", nameof(StartWatch)), ("Stop", nameof(StopWatch)), ("Reset", nameof(ResetWatch)), ("Restart", nameof(RestartWatch)) })
+        Add(typeof(Stopwatch), "Elapsed", nameof(WatchElapsed));
+        Add(typeof(Stopwatch), "ElapsedTicks", nameof(WatchTicks));
+        Add(typeof(Stopwatch), "ElapsedMilliseconds", nameof(WatchMilliseconds));
+        foreach (var pair in new[] {
+            ("GetTimestamp", nameof(Timestamp)), ("StartNew", nameof(NewWatch)), ("Start", nameof(StartWatch)),
+            ("Stop", nameof(StopWatch)), ("Reset", nameof(ResetWatch)), ("Restart", nameof(RestartWatch)) })
             Register(AccessTools.Method(typeof(Stopwatch), pair.Item1, Type.EmptyTypes), typeof(OptionalModClock), pair.Item2);
         Add(typeof(DateTime), "Now", nameof(LocalNow)); Add(typeof(DateTime), "UtcNow", nameof(UtcNow));
-        Register(AccessTools.Method(typeof(RectTransformUtility), "WorldToScreenPoint", new[] { typeof(Camera), typeof(Vector3) }), typeof(OptionalModClock), nameof(WorldToScreen));
+        Register(AccessTools.Method(typeof(RectTransformUtility), "WorldToScreenPoint", new[] { typeof(Camera), typeof(Vector3) }),
+            typeof(OptionalModClock), nameof(WorldToScreen));
         void Add(Type type, string property, string replacement) => Register(AccessTools.PropertyGetter(type, property), typeof(OptionalModClock), replacement);
     }
     private static void Register(MemberInfo original, Type owner, string name)
@@ -164,13 +176,15 @@ internal sealed class OptionalModClock : IDisposable
         }
     }
     private static void Enqueue<T>(ConcurrentQueue<T> queue, T item) { if (active == null) queue.Enqueue(item); else active.clock.Work.Enqueue(queue, item); }
-    private static bool Dequeue<T>(ConcurrentQueue<T> queue, out T item) => active == null ? queue.TryDequeue(out item) : active.clock.Work.TryDequeue(queue, out item);
+    private static bool Dequeue<T>(ConcurrentQueue<T> queue, out T item)
+        => active == null ? queue.TryDequeue(out item) : active.clock.Work.TryDequeue(queue, out item);
     private static void EnterConsumer(out IDisposable __state) => __state = active?.clock.Work.ConsumerScope();
     private static void EnterHandoff(object __0, out IDisposable __state) => __state = active?.clock.Work.ConsumeHandoff(__0);
     private static void LeaveConsumer(IDisposable __state) => __state?.Dispose();
     private VirtualWatch State(Stopwatch watch) => watches.GetValue(watch, value => new VirtualWatch {
         Running = value.IsRunning, Started = 0,
-        Elapsed = Math.Max(0, value.Elapsed.TotalSeconds - (value.IsRunning ? (Stopwatch.GetTimestamp() - timestampOrigin) / (double)Stopwatch.Frequency : 0)) });
+        Elapsed = Math.Max(0, value.Elapsed.TotalSeconds
+            - (value.IsRunning ? (Stopwatch.GetTimestamp() - timestampOrigin) / (double)Stopwatch.Frequency : 0)) });
     private static double WatchSeconds(Stopwatch watch)
     {
         if (active == null) return watch.Elapsed.TotalSeconds;
@@ -184,19 +198,65 @@ internal sealed class OptionalModClock : IDisposable
     private static double RealtimeDouble() => active == null ? Time.realtimeSinceStartupAsDouble : active.realtimeOrigin + Seconds;
     private static float ScaledDeltaFloat() => active == null ? Time.deltaTime : VideoDelta();
     private static float UnscaledDeltaFloat() => active == null ? Time.unscaledDeltaTime : VideoDelta();
-    private static float VideoDelta() => (float)active.clock.Delta(Math.Max(1, RendererController.Instance?.Clock.Fps ?? 240), RendererController.OverlayRefreshOnly);
+    private static float VideoDelta() => (float)active.clock.Delta(
+        Math.Max(1, RendererController.Instance?.Clock.Fps ?? 240), RendererController.OverlayRefreshOnly);
     private static int FrameCount() => active == null ? Time.frameCount : checked((int)(RendererController.Instance?.Clock.FrameIndex ?? 0));
-    private static TimeSpan WatchElapsed(Stopwatch watch) => active == null ? watch.Elapsed : TimeSpan.FromTicks(checked((long)Math.Round(WatchSeconds(watch) * TimeSpan.TicksPerSecond)));
-    private static long WatchTicks(Stopwatch watch) => active == null ? watch.ElapsedTicks : checked((long)Math.Round(WatchSeconds(watch) * Stopwatch.Frequency));
-    private static long WatchMilliseconds(Stopwatch watch) => active == null ? watch.ElapsedMilliseconds : checked((long)Math.Floor(WatchSeconds(watch) * 1000));
-    private static long Timestamp() => active == null ? Stopwatch.GetTimestamp() : active.timestampOrigin + checked((long)Math.Round(Seconds * Stopwatch.Frequency));
+    private static TimeSpan WatchElapsed(Stopwatch watch) => active == null
+        ? watch.Elapsed
+        : TimeSpan.FromTicks(checked((long)Math.Round(WatchSeconds(watch) * TimeSpan.TicksPerSecond)));
+    private static long WatchTicks(Stopwatch watch) => active == null
+        ? watch.ElapsedTicks
+        : checked((long)Math.Round(WatchSeconds(watch) * Stopwatch.Frequency));
+    private static long WatchMilliseconds(Stopwatch watch) => active == null
+        ? watch.ElapsedMilliseconds
+        : checked((long)Math.Floor(WatchSeconds(watch) * 1000));
+    private static long Timestamp() => active == null
+        ? Stopwatch.GetTimestamp()
+        : active.timestampOrigin + checked((long)Math.Round(Seconds * Stopwatch.Frequency));
     private static DateTime LocalNow() => active == null ? DateTime.Now : active.localOrigin.AddSeconds(Seconds);
     private static DateTime UtcNow() => active == null ? DateTime.UtcNow : active.clock.UtcNow;
-    private static Stopwatch NewWatch() { var watch = Stopwatch.StartNew(); if (active != null) active.watches.Add(watch, new VirtualWatch { Running = true, Started = Seconds }); return watch; }
-    private static void StartWatch(Stopwatch watch) { if (active != null) { var state = active.State(watch); lock (state) if (!state.Running) { state.Running = true; state.Started = Seconds; } } watch.Start(); }
-    private static void StopWatch(Stopwatch watch) { if (active != null) { var state = active.State(watch); lock (state) { state.Elapsed = WatchSeconds(watch); state.Running = false; } } watch.Stop(); }
-    private static void ResetWatch(Stopwatch watch) { if (active != null) { var state = active.State(watch); lock (state) { state.Elapsed = 0; state.Running = false; } } watch.Reset(); }
-    private static void RestartWatch(Stopwatch watch) { if (active != null) { var state = active.State(watch); lock (state) { state.Elapsed = 0; state.Started = Seconds; state.Running = true; } } watch.Restart(); }
+    private static Stopwatch NewWatch()
+    {
+        var watch = Stopwatch.StartNew();
+        if (active != null) active.watches.Add(watch, new VirtualWatch { Running = true, Started = Seconds });
+        return watch;
+    }
+    private static void StartWatch(Stopwatch watch)
+    {
+        if (active != null)
+        {
+            var state = active.State(watch);
+            lock (state) if (!state.Running) { state.Running = true; state.Started = Seconds; }
+        }
+        watch.Start();
+    }
+    private static void StopWatch(Stopwatch watch)
+    {
+        if (active != null)
+        {
+            var state = active.State(watch);
+            lock (state) { state.Elapsed = WatchSeconds(watch); state.Running = false; }
+        }
+        watch.Stop();
+    }
+    private static void ResetWatch(Stopwatch watch)
+    {
+        if (active != null)
+        {
+            var state = active.State(watch);
+            lock (state) { state.Elapsed = 0; state.Running = false; }
+        }
+        watch.Reset();
+    }
+    private static void RestartWatch(Stopwatch watch)
+    {
+        if (active != null)
+        {
+            var state = active.State(watch);
+            lock (state) { state.Elapsed = 0; state.Started = Seconds; state.Running = true; }
+        }
+        watch.Restart();
+    }
     private static Vector2 WorldToScreen(Camera camera, Vector3 world) => RectTransformUtility.WorldToScreenPoint(
         active == null || camera != null ? camera : RendererController.Instance?.OverlayCamera, world);
     private static int ScreenWidth() => active == null ? Screen.width : RendererController.Instance?.OverlayWidth ?? Screen.width;

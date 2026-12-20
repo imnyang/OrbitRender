@@ -276,26 +276,8 @@ namespace OrbitRender.Render.Controller
         {
             // Start at a frame boundary so setup cannot advance the captured timeline.
             yield return EndOfFrame;
-            DiagnosticStage = "audio backend compatibility";
-            if (media.CaptureAudio) AudioBackendCompatibility.EnsureCaptureSupported();
-            // Replay overlays, JRP included, belong to the replay host.
-            JrpRenderGuard = ReplayRequest != null ? null : JrpRenderGuard.Begin();
-            DiagnosticStage = "installing deterministic timing patches";
-            RenderTimingPatches.Apply(RandomSeed.HasValue);
-            if (RandomSeed.HasValue)
-            {
-                PreviousRandomState = UnityEngine.Random.state;
-                UnityEngine.Random.InitState(RandomSeed.Value);
-                Main.Entry.Logger.Log("[Render] Random seed: " + RandomSeed.Value);
-            }
-            DiagnosticStage = "validating level and selection";
-            Editor = ADOBase.editor;
-            Level = Editor != null ? Editor.customLevel : ADOBase.customLevel;
-            ValidateLoadedLevel();
-            if (ReplayRequest != null && !RendererController.PathsEqual(Level.levelPath, ReplayRequest.LevelPath))
-                throw new InvalidOperationException("Open the level referenced by the replay before rendering.");
-            ValidateSelection();
-            EditorRenderState.Log("before render preparation", Level);
+            PrepareDeterministicTiming();
+            ValidateLevelAndSelection();
             string invalidReason = null;
             if (Editor != null && (!EditorStateReady || !EditorRenderState.IsValid(Level, out invalidReason)))
             {
@@ -312,24 +294,8 @@ namespace OrbitRender.Render.Controller
                 throw new InvalidOperationException("The installed conductor must use its standard DSP timing mode.");
             AllocateOutputFiles();
             DiagnosticStage = "saving game state and configuring capture";
-            Saved = new RenderGameState();
-            SuspendSkyHook();
-            media.PrepareAudioConfiguration(Profile);
-            if (ReplayRequest == null) media.OverrideInputOffsetForRender();
-            MaximizeRenderPerformance();
-            Nv12Converter = Nv12InputForRun ? Nv12Converter.TryCreate(Profile.Width, Profile.Height) : null;
-            Encoder = new FFmpegEncoder(controller.FFmpegPath, PartialPath, Profile.Width, Profile.Height,
-                Profile.VideoFps, Profile.BitrateMbps, Profile.FfmpegPreset, !media.CaptureAudio,
-                Profile.FfmpegCodec, Profile.PixelFormat,
-                Nv12Converter != null ? RawVideoPixelFormat.Nv12
-                    : Profile.VideoCodec == VideoCodec.ProRes && ProResProfiles.HasAlpha(Profile.ProResProfile)
-                    ? RawVideoPixelFormat.Rgba32 : FrameCapture.SelectRawPixelFormat(),
-                bufferPolicy: BufferPolicyForRun,
-                proResProfile: Profile.ProResProfile, bitrateKbps: Profile.BitrateKbps,
-                flipInputOnGpu: Profile.FfmpegCodec == "h264_nvenc"
-                    && SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Direct3D11
-                    && SystemInfo.supportsAsyncGPUReadback
-                    && Environment.GetEnvironmentVariable("ORBITRENDER_GPU_FLIP") == "1");
+            SaveGameStateAndTunePerformance();
+            CreateEncoder();
             if (Editor != null)
             {
                 Main.Entry.Logger.Log("[Render] Preparing editor render: playMode=" + Editor.playMode
@@ -339,24 +305,7 @@ namespace OrbitRender.Render.Controller
                 // tell whether a freshly opened editor is ready to render.
                 if (Editor.playMode) Editor.SwitchToEditMode();
             }
-            // Unity advances the game's simulation at InGame FPS. Video FPS
-            // is a separate sampling rate used by the output encoder below.
-            Time.captureFramerate = Profile.TargetFps;
-            // GameTime keeps background video synchronized with captureFramerate.
-            if (Level.videoBG != null) Level.videoBG.timeUpdateMode = VideoTimeUpdateMode.GameTime;
-            Time.timeScale = 1;
-            DG.Tweening.DOTween.useSmoothDeltaTime = false;
-            QualitySettings.vSyncCount = 0;
-            Application.targetFrameRate = RenderTargetFrameRate;
-            Application.runInBackground = true;
-            // Volume-driven tile colors need live song audio even in video-only renders.
-            AudioListener.pause = false;
-            Persistence.skipIntroBehavior = SkipIntroBehavior.Off;
-            GCS.checkpointNum = ReplayRequest != null ? ReplayRequest.StartTile : 0;
-            RDC.auto = false; // Preserve the normal countdown, avoiding the editor's fast-takeoff shortcut.
-            // Keep the separate hit-judgment option available when the HUD is hidden.
-            RDC.noHud = !ShowGameplayHudForRun && !ShowHitJudgmentsForRun;
-            RDC.noAutoHud = !ShowGameplayHudForRun;
+            ApplyCaptureSettings();
             yield return null;
             if (ReplayRequest != null)
             {
@@ -419,53 +368,9 @@ namespace OrbitRender.Render.Controller
                     yield return null;
                 }
             }
-            ADOBase.conductor.dspTime = controller.Clock.DspTime;
-            ADOBase.conductor.songposition_minusi = controller.Clock.SongPosition(ADOBase.conductor.dspTimeSong,
-                ADOBase.conductor.song.pitch, ADOBase.conductor.addoffset, ReplayDriver != null ? scrConductor.calibration_i : 0.0);
-            if (RandomSeed.HasValue) UnityEngine.Random.InitState(RandomSeed.Value);
-            PrepareRenderCamera();
-            // Camera Filter Pack components keep their private animation clock
-            // while the level is reset. Start every export from the same phase
-            // so a second render is visually identical to the first one.
-            if (!SelectionStartTileForRun.HasValue) CameraFilterPatch.ResetRuntimeState();
-            FrameRateEventPatch.ResetRuntimeState();
-            EditorRenderState.Log("after gameplay camera setup", Level);
-            DefaultText = DefaultTextRenderState.Capture(ShowSongTitleForRun,
-                ShowCountdownForRun, ShowResultTextForRun, ShowHitJudgmentsForRun, ShowGameplayHudForRun);
-            // Replay renders use the same meter path as editor renders with the full HUD.
-            if (ShowGameplayHudForRun && (ReplayDriver != null || Editor != null))
-                TUFReplayRenderer.Replay.ReplayHitErrorMeter.Activate();
-            if (ReplayDriver != null)
-            {
-                var context = new RenderReplayContext(controller.Clock, Profile.Width, Profile.Height, Profile.VideoFps,
-                    Math.Max(1.0 / Profile.VideoFps, TotalFrames / (double)Profile.VideoFps), () => controller.CancellationRequested);
-                ReplaySession = new RenderReplaySession(ReplayDriver, context);
-                ReplaySession.Begin();
-            }
-            var renderCanvases = ShowGameplayHudForRun
-                ? DefaultText.CaptureCanvases.Concat(TUFReplayRenderer.Replay.ReplayHitErrorMeter.CaptureCanvases())
-                : DefaultText.CaptureCanvases;
-            Capture = new FrameCapture(Encoder, Profile.Width, Profile.Height, renderCanvases, ShowModOverlayForRun || ShowGameplayHudForRun, ShowGameplayHudForRun, ReplayDriver, Nv12Converter);
-            Encoder.Check();
-            if (!ShowPlanetRingsForRun)
-            {
-                PlanetRings = PlanetRingRenderState.Capture();
-                Main.Entry.Logger.Log("[Render] Planet ring visibility disabled for this render.");
-            }
-            if (BgaModeForRun)
-            {
-                Bga = BgaRenderState.Capture();
-                Main.Entry.Logger.Log("[Render] BGA mode enabled: hidden renderers=" + Bga.HiddenRendererCount);
-            }
-            controller.State = RenderState.Rendering;
-            DiagnosticStage = "capturing frames";
-            // The progress window uses fixed GUI rectangles. Layout is needed
-            // again only when the export dialog returns after cleanup.
-            preparationTicks = System.Diagnostics.Stopwatch.GetTimestamp() - preparationStartTicks;
-            renderTimer.Start();
-            ApplyFramePacing();
-            controller.Message = Localization.FormatWithCurrentCulture("rendering-summary", Profile.Width, Profile.Height, Profile.TargetFps, Profile.VideoFps);
-            controller.ShowToast(controller.Message, 2f, false);
+            SyncConductorAndCameras();
+            CaptureRenderState();
+            BeginCapturePhase();
             // Advance the game at InGame FPS, then sample the rendered state
             // at Video FPS. If Video FPS is higher, repeated samples use the
             // most recent game frame; if lower, intermediate game frames are
@@ -563,49 +468,7 @@ namespace OrbitRender.Render.Controller
                     } catch { }
                     nextProgressUpdateAt = elapsed + 1.0;
                 }
-                if (ReplaySession != null)
-                {
-                    TotalFrames = checked((long)Math.Ceiling(ReplaySession.Context.EndTimeSeconds * Profile.VideoFps));
-                    if (CapturedFrames >= TotalFrames)
-                    {
-                        if (!ReplayDriver.TerminalReached)
-                            throw new InvalidOperationException("Replay ended before the recorded terminal event was reached.");
-                        break;
-                    }
-                }
-                else if (SelectionStartTileForRun.HasValue)
-                {
-                    if (timelineFrame > SelectionEndFrameForRun) break;
-                }
-                else if (TotalFrames > 0 && CapturedFrames >= TotalFrames)
-                {
-                    var player = ADOBase.controller.playerOne;
-                    var floors = ADOBase.lm.listFloors;
-                    if (HasReachedFinalTile(ADOBase.controller, player, floors))
-                        break;
-
-                    // Streaming clip lengths may be short; extend the tail until the last tile or safety cap.
-                    var extensionStep = Math.Max(1L, Profile.VideoFps);
-                    var extensionLimit = Math.Max(extensionStep, Profile.VideoFps * 30L);
-                    if (TailExtensionFrames >= extensionLimit)
-                    {
-                        var playerSeqId = player != null && player.currFloor != null
-                            ? player.currFloor.seqID.ToString() : "<none>";
-                        var controllerSeqId = ADOBase.controller != null
-                            ? ADOBase.controller.currentSeqID.ToString() : "<none>";
-                        Main.Entry.Logger.Error(string.Format(
-                            "[Render] Final tile was not observed: playerFloor={0}, controllerSeqID={1}, floors={2}.",
-                            playerSeqId, controllerSeqId, floors != null ? floors.Count.ToString() : "<none>"));
-                        throw new InvalidOperationException("Autoplay did not reach the last tile after the render tail was extended.");
-                    }
-                    TotalFrames = checked(TotalFrames + extensionStep);
-                    TailExtensionFrames += extensionStep;
-                    Main.Entry.Logger.Log(string.Format(
-                        "[Render] Final tile not reached; extending render tail by {0} frames ({1:F2}s total).",
-                        extensionStep, TailExtensionFrames / (double)Profile.VideoFps));
-                }
-                if (TotalFrames == 0 && controller.Clock.Time > 10)
-                    throw new InvalidOperationException("The game did not schedule level playback.");
+                if (ReachedRenderEnd(timelineFrame)) break;
             }
             controller.State = RenderState.Finishing;
             DiagnosticStage = "finalizing video and audio";
@@ -615,69 +478,7 @@ namespace OrbitRender.Render.Controller
             var finalizationStart = System.Diagnostics.Stopwatch.GetTimestamp();
             try
             {
-                Capture.Drain(true);
-                var finishingAudio = media.Audio;
-                var finishingEncoder = Encoder;
-                var hasAudio = finishingAudio != null;
-                if (hasAudio) finishingAudio.Complete(TimelineFramesForRun, Profile.VideoFps);
-                RenderMedia.StopPlayback();
-                finishingAudio?.StopCapture();
-                // Capture the finish inputs before starting the worker. Cleanup
-                // clears the controller fields when the render is cancelled.
-                var publisher = new ReplayVideoPublisher(controller.FFmpegPath, ReplayRequest, ReplayDriver, Profile, ReplayAudioDelaySeconds);
-                var ffmpeg = controller.FFmpegPath;
-                var partial = PartialPath;
-                var wav = AudioPath;
-                var encodedAudio = AudioEncodedPath;
-                var muxed = MuxPath;
-                var output = OutputPath;
-                var frames = CapturedFrames;
-                var audioCodec = Profile.AudioCodec;
-                var hevc = Profile.VideoCodec == VideoCodec.H265;
-                var gainDb = media.AudioGainDb;
-                var audioDelay = ReplayAudioDelaySeconds;
-                var audioOffset = SelectionStartTileForRun.HasValue
-                    ? SelectionStartFrameForRun / (double)Profile.VideoFps : 0.0;
-                backgroundFinish = BackgroundFinish.Start(finish =>
-                {
-                    finish.Token.ThrowIfCancellationRequested();
-                    finishingEncoder.Finish(frames, finish.Token);
-                    if (!hasAudio)
-                    {
-                        publisher.Publish(partial, output, frames, false, finish);
-                        return;
-                    }
-                    finishingAudio.FinishWav();
-                    controller.MarkRecoveryPreserved();
-                    Main.Entry.Logger.Log(string.Format(System.Globalization.CultureInfo.InvariantCulture,
-                        "[Render] WAV: writes={0:F3}s, queue wait={1:F3}s.",
-                        finishingAudio.WavWriteSeconds, finishingAudio.WavQueueWaitSeconds));
-                    controller.MarkRecoveryPreserved();
-                    finish.Token.ThrowIfCancellationRequested();
-                    var preencoded = finishingAudio.FinishConcurrentEncoding(finish.Token);
-                    Main.Entry.Logger.Log(string.Format("[Render] Concurrent audio: pipe writes={0:F2}s, finish wait={1:F2}s, ready={2}.",
-                        finishingAudio.ConcurrentWriteSeconds, finishingAudio.ConcurrentFinishSeconds, preencoded));
-                    finish.Report(FinishStage.Audio);
-                    if (preencoded)
-                    {
-                        try { FFmpegEncoder.MuxPreencodedAudio(ffmpeg, partial, encodedAudio, muxed, audioCodec, finish.Token, hevc); }
-                        catch (OperationCanceledException) { throw; }
-                        catch (Exception ex)
-                        {
-                            Main.Entry.Logger.Log("[Render] Concurrent audio mux failed; retrying from WAV: " + ex.Message);
-                            if (File.Exists(muxed)) File.Delete(muxed);
-                            preencoded = false;
-                        }
-                    }
-                    if (!preencoded)
-                    {
-                        Main.Entry.Logger.Log("[Render] Applying audio gain "
-                            + gainDb.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)
-                            + " dB during final audio mux.");
-                        FFmpegEncoder.MuxAudio(ffmpeg, partial, wav, muxed, audioOffset, gainDb, audioCodec, audioDelay, finish.Token, hevc);
-                    }
-                    publisher.Publish(muxed, output, frames, true, finish);
-                });
+                var hasAudio = StartBackgroundFinish();
                 // Gameplay stays on the last frame: the render clock does not advance and the
                 // frames drawn meanwhile run at timeScale 0, as the overlay refresh frames do.
                 // A modest frame rate leaves the CPU to FFmpeg.
@@ -704,11 +505,7 @@ namespace OrbitRender.Render.Controller
                 finished.ThrowIfFailed();
                 if (hasAudio)
                 {
-                    RenderRecovery.DeleteTemporary(MuxPath);
-                    RenderRecovery.DeleteTemporary(PartialPath); RenderRecovery.DeleteTemporary(AudioPath);
-                    RenderRecovery.DeleteTemporary(AudioEncodedPath);
-                    RenderRecovery.DeleteTemporary(OutputPath + RenderRecovery.Suffix);
-                    controller.ClearPreservedRecovery();
+                    DeleteFinishTemporaries();
                 }
             }
             finally { finalizationTicks += System.Diagnostics.Stopwatch.GetTimestamp() - finalizationStart; }
@@ -720,6 +517,272 @@ namespace OrbitRender.Render.Controller
                     ? Localization.Get("audio-mix-was-silent-check-game-sound-settings")
                     : "");
             controller.ShowToast(controller.Message, 8f);
+            LogRenderSummary();
+            if (OpenOutputFolderForRun) OpenOutputFolder();
+        }
+
+        private void PrepareDeterministicTiming()
+        {
+            DiagnosticStage = "audio backend compatibility";
+            if (media.CaptureAudio) AudioBackendCompatibility.EnsureCaptureSupported();
+            // Replay overlays, JRP included, belong to the replay host.
+            JrpRenderGuard = ReplayRequest != null ? null : JrpRenderGuard.Begin();
+            DiagnosticStage = "installing deterministic timing patches";
+            RenderTimingPatches.Apply(RandomSeed.HasValue);
+            if (RandomSeed.HasValue)
+            {
+                PreviousRandomState = UnityEngine.Random.state;
+                UnityEngine.Random.InitState(RandomSeed.Value);
+                Main.Entry.Logger.Log("[Render] Random seed: " + RandomSeed.Value);
+            }
+        }
+
+        private void ValidateLevelAndSelection()
+        {
+            DiagnosticStage = "validating level and selection";
+            Editor = ADOBase.editor;
+            Level = Editor != null ? Editor.customLevel : ADOBase.customLevel;
+            ValidateLoadedLevel();
+            if (ReplayRequest != null && !RendererController.PathsEqual(Level.levelPath, ReplayRequest.LevelPath))
+                throw new InvalidOperationException("Open the level referenced by the replay before rendering.");
+            ValidateSelection();
+            EditorRenderState.Log("before render preparation", Level);
+        }
+
+        private void SaveGameStateAndTunePerformance()
+        {
+            Saved = new RenderGameState();
+            SuspendSkyHook();
+            media.PrepareAudioConfiguration(Profile);
+            if (ReplayRequest == null) media.OverrideInputOffsetForRender();
+            MaximizeRenderPerformance();
+        }
+
+        private void CreateEncoder()
+        {
+            Nv12Converter = Nv12InputForRun ? Nv12Converter.TryCreate(Profile.Width, Profile.Height) : null;
+            Encoder = new FFmpegEncoder(controller.FFmpegPath, PartialPath, Profile.Width, Profile.Height,
+                Profile.VideoFps, Profile.BitrateMbps, Profile.FfmpegPreset, !media.CaptureAudio,
+                Profile.FfmpegCodec, Profile.PixelFormat,
+                Nv12Converter != null ? RawVideoPixelFormat.Nv12
+                    : Profile.VideoCodec == VideoCodec.ProRes && ProResProfiles.HasAlpha(Profile.ProResProfile)
+                    ? RawVideoPixelFormat.Rgba32 : FrameCapture.SelectRawPixelFormat(),
+                bufferPolicy: BufferPolicyForRun,
+                proResProfile: Profile.ProResProfile, bitrateKbps: Profile.BitrateKbps,
+                flipInputOnGpu: Profile.FfmpegCodec == "h264_nvenc"
+                    && SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Direct3D11
+                    && SystemInfo.supportsAsyncGPUReadback
+                    && Environment.GetEnvironmentVariable("ORBITRENDER_GPU_FLIP") == "1");
+        }
+
+        private void ApplyCaptureSettings()
+        {
+            // Unity advances the game's simulation at InGame FPS. Video FPS
+            // is a separate sampling rate used by the output encoder below.
+            Time.captureFramerate = Profile.TargetFps;
+            // GameTime keeps background video synchronized with captureFramerate.
+            if (Level.videoBG != null) Level.videoBG.timeUpdateMode = VideoTimeUpdateMode.GameTime;
+            Time.timeScale = 1;
+            DG.Tweening.DOTween.useSmoothDeltaTime = false;
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = RenderTargetFrameRate;
+            Application.runInBackground = true;
+            // Volume-driven tile colors need live song audio even in video-only renders.
+            AudioListener.pause = false;
+            Persistence.skipIntroBehavior = SkipIntroBehavior.Off;
+            GCS.checkpointNum = ReplayRequest != null ? ReplayRequest.StartTile : 0;
+            RDC.auto = false; // Preserve the normal countdown, avoiding the editor's fast-takeoff shortcut.
+            // Keep the separate hit-judgment option available when the HUD is hidden.
+            RDC.noHud = !ShowGameplayHudForRun && !ShowHitJudgmentsForRun;
+            RDC.noAutoHud = !ShowGameplayHudForRun;
+        }
+
+        private void SyncConductorAndCameras()
+        {
+            ADOBase.conductor.dspTime = controller.Clock.DspTime;
+            ADOBase.conductor.songposition_minusi = controller.Clock.SongPosition(ADOBase.conductor.dspTimeSong,
+                ADOBase.conductor.song.pitch, ADOBase.conductor.addoffset, ReplayDriver != null ? scrConductor.calibration_i : 0.0);
+            if (RandomSeed.HasValue) UnityEngine.Random.InitState(RandomSeed.Value);
+            PrepareRenderCamera();
+            // Camera Filter Pack components keep their private animation clock
+            // while the level is reset. Start every export from the same phase
+            // so a second render is visually identical to the first one.
+            if (!SelectionStartTileForRun.HasValue) CameraFilterPatch.ResetRuntimeState();
+            FrameRateEventPatch.ResetRuntimeState();
+            EditorRenderState.Log("after gameplay camera setup", Level);
+        }
+
+        private void CaptureRenderState()
+        {
+            DefaultText = DefaultTextRenderState.Capture(ShowSongTitleForRun,
+                ShowCountdownForRun, ShowResultTextForRun, ShowHitJudgmentsForRun, ShowGameplayHudForRun);
+            // Replay renders use the same meter path as editor renders with the full HUD.
+            if (ShowGameplayHudForRun && (ReplayDriver != null || Editor != null))
+                TUFReplayRenderer.Replay.ReplayHitErrorMeter.Activate();
+            if (ReplayDriver != null)
+            {
+                var context = new RenderReplayContext(controller.Clock, Profile.Width, Profile.Height, Profile.VideoFps,
+                    Math.Max(1.0 / Profile.VideoFps, TotalFrames / (double)Profile.VideoFps), () => controller.CancellationRequested);
+                ReplaySession = new RenderReplaySession(ReplayDriver, context);
+                ReplaySession.Begin();
+            }
+            var renderCanvases = ShowGameplayHudForRun
+                ? DefaultText.CaptureCanvases.Concat(TUFReplayRenderer.Replay.ReplayHitErrorMeter.CaptureCanvases())
+                : DefaultText.CaptureCanvases;
+            Capture = new FrameCapture(Encoder, Profile.Width, Profile.Height, renderCanvases, ShowModOverlayForRun || ShowGameplayHudForRun, ShowGameplayHudForRun, ReplayDriver, Nv12Converter);
+            Encoder.Check();
+            if (!ShowPlanetRingsForRun)
+            {
+                PlanetRings = PlanetRingRenderState.Capture();
+                Main.Entry.Logger.Log("[Render] Planet ring visibility disabled for this render.");
+            }
+            if (BgaModeForRun)
+            {
+                Bga = BgaRenderState.Capture();
+                Main.Entry.Logger.Log("[Render] BGA mode enabled: hidden renderers=" + Bga.HiddenRendererCount);
+            }
+        }
+
+        private void BeginCapturePhase()
+        {
+            controller.State = RenderState.Rendering;
+            DiagnosticStage = "capturing frames";
+            // The progress window uses fixed GUI rectangles. Layout is needed
+            // again only when the export dialog returns after cleanup.
+            preparationTicks = System.Diagnostics.Stopwatch.GetTimestamp() - preparationStartTicks;
+            renderTimer.Start();
+            ApplyFramePacing();
+            controller.Message = Localization.FormatWithCurrentCulture("rendering-summary", Profile.Width, Profile.Height, Profile.TargetFps, Profile.VideoFps);
+            controller.ShowToast(controller.Message, 2f, false);
+        }
+
+        private bool ReachedRenderEnd(long timelineFrame)
+        {
+            if (ReplaySession != null)
+            {
+                TotalFrames = checked((long)Math.Ceiling(ReplaySession.Context.EndTimeSeconds * Profile.VideoFps));
+                if (CapturedFrames >= TotalFrames)
+                {
+                    if (!ReplayDriver.TerminalReached)
+                        throw new InvalidOperationException("Replay ended before the recorded terminal event was reached.");
+                    return true;
+                }
+            }
+            else if (SelectionStartTileForRun.HasValue)
+            {
+                if (timelineFrame > SelectionEndFrameForRun) return true;
+            }
+            else if (TotalFrames > 0 && CapturedFrames >= TotalFrames)
+            {
+                var player = ADOBase.controller.playerOne;
+                var floors = ADOBase.lm.listFloors;
+                if (HasReachedFinalTile(ADOBase.controller, player, floors))
+                    return true;
+
+                // Streaming clip lengths may be short; extend the tail until the last tile or safety cap.
+                var extensionStep = Math.Max(1L, Profile.VideoFps);
+                var extensionLimit = Math.Max(extensionStep, Profile.VideoFps * 30L);
+                if (TailExtensionFrames >= extensionLimit)
+                {
+                    var playerSeqId = player != null && player.currFloor != null
+                        ? player.currFloor.seqID.ToString() : "<none>";
+                    var controllerSeqId = ADOBase.controller != null
+                        ? ADOBase.controller.currentSeqID.ToString() : "<none>";
+                    Main.Entry.Logger.Error(string.Format(
+                        "[Render] Final tile was not observed: playerFloor={0}, controllerSeqID={1}, floors={2}.",
+                        playerSeqId, controllerSeqId, floors != null ? floors.Count.ToString() : "<none>"));
+                    throw new InvalidOperationException("Autoplay did not reach the last tile after the render tail was extended.");
+                }
+                TotalFrames = checked(TotalFrames + extensionStep);
+                TailExtensionFrames += extensionStep;
+                Main.Entry.Logger.Log(string.Format(
+                    "[Render] Final tile not reached; extending render tail by {0} frames ({1:F2}s total).",
+                    extensionStep, TailExtensionFrames / (double)Profile.VideoFps));
+            }
+            if (TotalFrames == 0 && controller.Clock.Time > 10)
+                throw new InvalidOperationException("The game did not schedule level playback.");
+            return false;
+        }
+
+        private bool StartBackgroundFinish()
+        {
+            Capture.Drain(true);
+            var finishingAudio = media.Audio;
+            var finishingEncoder = Encoder;
+            var hasAudio = finishingAudio != null;
+            if (hasAudio) finishingAudio.Complete(TimelineFramesForRun, Profile.VideoFps);
+            RenderMedia.StopPlayback();
+            finishingAudio?.StopCapture();
+            // Capture the finish inputs before starting the worker. Cleanup
+            // clears the controller fields when the render is cancelled.
+            var publisher = new ReplayVideoPublisher(controller.FFmpegPath, ReplayRequest, ReplayDriver, Profile, ReplayAudioDelaySeconds);
+            var ffmpeg = controller.FFmpegPath;
+            var partial = PartialPath;
+            var wav = AudioPath;
+            var encodedAudio = AudioEncodedPath;
+            var muxed = MuxPath;
+            var output = OutputPath;
+            var frames = CapturedFrames;
+            var audioCodec = Profile.AudioCodec;
+            var hevc = Profile.VideoCodec == VideoCodec.H265;
+            var gainDb = media.AudioGainDb;
+            var audioDelay = ReplayAudioDelaySeconds;
+            var audioOffset = SelectionStartTileForRun.HasValue
+                ? SelectionStartFrameForRun / (double)Profile.VideoFps : 0.0;
+            backgroundFinish = BackgroundFinish.Start(finish =>
+            {
+                finish.Token.ThrowIfCancellationRequested();
+                finishingEncoder.Finish(frames, finish.Token);
+                if (!hasAudio)
+                {
+                    publisher.Publish(partial, output, frames, false, finish);
+                    return;
+                }
+                finishingAudio.FinishWav();
+                controller.MarkRecoveryPreserved();
+                Main.Entry.Logger.Log(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                    "[Render] WAV: writes={0:F3}s, queue wait={1:F3}s.",
+                    finishingAudio.WavWriteSeconds, finishingAudio.WavQueueWaitSeconds));
+                controller.MarkRecoveryPreserved();
+                finish.Token.ThrowIfCancellationRequested();
+                var preencoded = finishingAudio.FinishConcurrentEncoding(finish.Token);
+                Main.Entry.Logger.Log(string.Format("[Render] Concurrent audio: pipe writes={0:F2}s, finish wait={1:F2}s, ready={2}.",
+                    finishingAudio.ConcurrentWriteSeconds, finishingAudio.ConcurrentFinishSeconds, preencoded));
+                finish.Report(FinishStage.Audio);
+                if (preencoded)
+                {
+                    try { FFmpegEncoder.MuxPreencodedAudio(ffmpeg, partial, encodedAudio, muxed, audioCodec, finish.Token, hevc); }
+                    catch (OperationCanceledException) { throw; }
+                    catch (Exception ex)
+                    {
+                        Main.Entry.Logger.Log("[Render] Concurrent audio mux failed; retrying from WAV: " + ex.Message);
+                        if (File.Exists(muxed)) File.Delete(muxed);
+                        preencoded = false;
+                    }
+                }
+                if (!preencoded)
+                {
+                    Main.Entry.Logger.Log("[Render] Applying audio gain "
+                        + gainDb.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)
+                        + " dB during final audio mux.");
+                    FFmpegEncoder.MuxAudio(ffmpeg, partial, wav, muxed, audioOffset, gainDb, audioCodec, audioDelay, finish.Token, hevc);
+                }
+                publisher.Publish(muxed, output, frames, true, finish);
+            });
+            return hasAudio;
+        }
+
+        private void DeleteFinishTemporaries()
+        {
+                    RenderRecovery.DeleteTemporary(MuxPath);
+                    RenderRecovery.DeleteTemporary(PartialPath); RenderRecovery.DeleteTemporary(AudioPath);
+                    RenderRecovery.DeleteTemporary(AudioEncodedPath);
+                    RenderRecovery.DeleteTemporary(OutputPath + RenderRecovery.Suffix);
+                    controller.ClearPreservedRecovery();
+        }
+
+        private void LogRenderSummary()
+        {
             var audio = media.Audio;
             Main.Entry.Logger.Log(string.Format(System.Globalization.CultureInfo.InvariantCulture,
                 "[Render] Completed | {0:N0} frames | {1:F2} s | {2:F1} frames/s | {3:F2}x video speed\n"
@@ -757,7 +820,6 @@ namespace OrbitRender.Render.Controller
                 Capture.EncoderBufferWaitSeconds,
                 Encoder.RepeatedFrames, peakWorkingSetBytes / (1024.0 * 1024.0)));
             Main.Entry.Logger.Log("[Render] Camera bind writes by property: " + Capture.BindWriteDetails);
-            if (OpenOutputFolderForRun) OpenOutputFolder();
         }
 
         internal void ApplyLateUpdateRendering()

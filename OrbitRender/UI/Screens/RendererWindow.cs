@@ -336,21 +336,55 @@ namespace OrbitRender.UI.Screens
         }
 
         private static string StateLabel(RenderState value)
-        { switch (value) { case RenderState.Preparing:return Localization.Get("preparing"); case RenderState.Rendering:return Localization.Get("rendering");
-            case RenderState.Finishing:return Localization.Get("finalizing"); case RenderState.Completed:return Localization.Get("completed");
-            case RenderState.Cancelled:return Localization.Get("cancelled"); case RenderState.Failed:return Localization.Get("failed"); default:return Localization.Get("status"); } }
+        {
+            switch (value)
+            {
+                case RenderState.Preparing: return Localization.Get("preparing");
+                case RenderState.Rendering: return Localization.Get("rendering");
+                case RenderState.Finishing: return Localization.Get("finalizing");
+                case RenderState.Completed: return Localization.Get("completed");
+                case RenderState.Cancelled: return Localization.Get("cancelled");
+                case RenderState.Failed: return Localization.Get("failed");
+                default: return Localization.Get("status");
+            }
+        }
+
         private static string StateTitle(RenderState value)
-        { switch (value) { case RenderState.Preparing:return Localization.Get("preparing-your-export"); case RenderState.Rendering:return Localization.Get("rendering-video");
-            case RenderState.Finishing:return Localization.Get("finishing-video"); case RenderState.Completed:return Localization.Get("export-complete");
-            case RenderState.Cancelled:return Localization.Get("render-cancelled-status"); case RenderState.Failed:return Localization.Get("render-failed-status"); default:return Localization.Get("render-status"); } }
-        private static Color StateColor(RenderState value) => value == RenderState.Completed ? new Color(.55f,.9f,.73f)
-            : value == RenderState.Failed || value == RenderState.Cancelled ? new Color(.94f,.76f,.48f) : new Color(.898f,.545f,.647f);
-        private static string CompactPath(string value) => string.IsNullOrEmpty(value) ? string.Empty : Localization.Format("output-file", Path.GetFileName(value));
+        {
+            switch (value)
+            {
+                case RenderState.Preparing: return Localization.Get("preparing-your-export");
+                case RenderState.Rendering: return Localization.Get("rendering-video");
+                case RenderState.Finishing: return Localization.Get("finishing-video");
+                case RenderState.Completed: return Localization.Get("export-complete");
+                case RenderState.Cancelled: return Localization.Get("render-cancelled-status");
+                case RenderState.Failed: return Localization.Get("render-failed-status");
+                default: return Localization.Get("render-status");
+            }
+        }
+
+        private static Color StateColor(RenderState value) => value == RenderState.Completed
+            ? new Color(.55f, .9f, .73f)
+            : value == RenderState.Failed || value == RenderState.Cancelled
+                ? new Color(.94f, .76f, .48f)
+                : new Color(.898f, .545f, .647f);
+
+        private static string CompactPath(string value) => string.IsNullOrEmpty(value)
+            ? string.Empty
+            : Localization.Format("output-file", Path.GetFileName(value));
+
         private static string FormatElapsed(double seconds)
-        { if(double.IsNaN(seconds)||double.IsInfinity(seconds))return "—"; var d=TimeSpan.FromSeconds(Math.Max(0d,seconds));
-            return d.TotalHours>=1d?Localization.Format("duration-hours",(int)d.TotalHours,d.Minutes,d.Seconds):Localization.Format("duration-minutes",d.Minutes,d.Seconds); }
+        {
+            if (double.IsNaN(seconds) || double.IsInfinity(seconds)) return "—";
+            var duration = TimeSpan.FromSeconds(Math.Max(0d, seconds));
+            return duration.TotalHours >= 1d
+                ? Localization.Format("duration-hours", (int)duration.TotalHours, duration.Minutes, duration.Seconds)
+                : Localization.Format("duration-minutes", duration.Minutes, duration.Seconds);
+        }
+
         private static string FormatFfmpegDownloadSize() => !FfmpegInstaller.HasDownloadSize
-            ? Localization.Get("ffmpeg-download-size-unknown") : Localization.FormatWithCurrentCulture("ffmpeg-download-size",
-                FfmpegInstaller.DownloadedBytes/(1024d*1024d),FfmpegInstaller.DownloadTotalBytes/(1024d*1024d));
+            ? Localization.Get("ffmpeg-download-size-unknown")
+            : Localization.FormatWithCurrentCulture("ffmpeg-download-size",
+                FfmpegInstaller.DownloadedBytes / (1024d * 1024d), FfmpegInstaller.DownloadTotalBytes / (1024d * 1024d));
     }
 }
