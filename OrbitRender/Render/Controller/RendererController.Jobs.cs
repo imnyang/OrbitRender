@@ -29,15 +29,20 @@ namespace OrbitRender.Render.Controller
     {
         internal static string ResolveFfmpegExecutable(RendererSettings settings)
         {
-            var configured = settings.ResolveFfmpegExecutable(Main.Entry.Path);
+            var configured = settings != null ? settings.ResolveFfmpegExecutable(Main.Entry.Path) : string.Empty;
             if (!string.IsNullOrEmpty(configured)) return configured;
-
-            var shared = FfmpegInstaller.GetInstalledExecutable();
-            if (!string.IsNullOrEmpty(shared) && File.Exists(shared)) return shared;
 
             var windows = Application.platform == RuntimePlatform.WindowsPlayer
                 || Application.platform == RuntimePlatform.WindowsEditor;
             var names = windows ? new[] { "ffmpeg.exe", "ffmpeg" } : new[] { "ffmpeg", "ffmpeg.exe" };
+
+            // Let the operating system resolve a system-installed FFmpeg from
+            // PATH when the user explicitly enables it.
+            if (settings != null && settings.UseSystemFfmpeg) return names[0];
+
+            var shared = FfmpegInstaller.GetInstalledExecutable();
+            if (!string.IsNullOrEmpty(shared) && File.Exists(shared)) return shared;
+
             var candidates = new[]
             {
                 Path.Combine(Main.Entry.Path, names[0]),
@@ -48,9 +53,7 @@ namespace OrbitRender.Render.Controller
                 if (File.Exists(local)) return local;
             }
 
-            // Let the operating system resolve a system-installed FFmpeg from
-            // PATH. This is the normal setup on macOS and Linux.
-            return names[0];
+            return string.Empty;
         }
 
         internal static string FormatDuration(double seconds)

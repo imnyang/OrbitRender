@@ -14,7 +14,11 @@ namespace OrbitRender.UI.Settings
             if (Settings == null) return;
             var previousGuiEnabled = GUI.enabled;
             GUI.enabled = previousGuiEnabled && !ModalDialog.IsAnyOpen;
-            try { DrawHotkeySettings(); }
+            try
+            {
+                DrawHotkeySettings();
+                DrawFfmpegSettings();
+            }
             finally { GUI.enabled = previousGuiEnabled; }
         }
 
@@ -35,6 +39,19 @@ namespace OrbitRender.UI.Settings
             GUILayout.EndHorizontal();
             if (Settings.WaitingForExportHotkey)
                 GUILayout.Label(Localization.Get("record-key-help"));
+        }
+
+        private static void DrawFfmpegSettings()
+        {
+            GUILayout.Space(8f);
+            var useSystemFfmpeg = GUILayout.Toggle(Settings.UseSystemFfmpeg, Localization.Get("use-system-ffmpeg"));
+            if (useSystemFfmpeg != Settings.UseSystemFfmpeg)
+            {
+                Settings.UseSystemFfmpeg = useSystemFfmpeg;
+                if (Main.Entry != null) Settings.Save(Main.Entry);
+                FfmpegInstaller.OnSystemFfmpegSettingChanged(Settings);
+            }
+            GUILayout.Label(Localization.Get("use-system-ffmpeg-help"));
         }
     }
 }

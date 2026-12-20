@@ -240,8 +240,17 @@ namespace OrbitRender
         {
             if (entry == null || Interlocked.CompareExchange(ref state, Downloading, NotStarted) != NotStarted) return;
 
+            installEntry = entry;
+            installSettings = settings;
             try
             {
+                if (settings != null && settings.UseSystemFfmpeg)
+                {
+                    Interlocked.Exchange(ref state, Skipped);
+                    entry.Logger.Log("[FFmpeg] FFmpeg auto-install skipped because system FFmpeg is enabled.");
+                    return;
+                }
+
                 if (settings != null && !string.IsNullOrWhiteSpace(settings.FfmpegExecutable))
                 {
                     Interlocked.Exchange(ref state, Skipped);
@@ -255,8 +264,6 @@ namespace OrbitRender
                 var destinationDirectory = FfmpegInstallContract.GetInstallDirectory(gameDirectory, spec.Name);
                 var destination = Path.Combine(destinationDirectory, spec.ExecutableName);
 
-                installEntry = entry;
-                installSettings = settings;
                 installSpec = spec;
                 installGameDirectory = gameDirectory;
                 installRoot = root;
@@ -313,6 +320,30 @@ namespace OrbitRender
                 Interlocked.Exchange(ref state, Failed);
                 entry.Logger.Log("[FFmpeg] FFmpeg auto-install is unavailable: " + ex.Message);
             }
+        }
+
+        internal static void OnSystemFfmpegSettingChanged(RendererSettings settings)
+        {
+            if (settings == null) return;
+            if (settings.UseSystemFfmpeg)
+            {
+                while (true)
+                {
+                    var current = Interlocked.CompareExchange(ref state, NotStarted, NotStarted);
+                    // Let an active download finish instead of leaving its writer
+                    // thread to publish over a skipped state.
+                    if (current == Downloading) return;
+                    if (Interlocked.CompareExchange(ref state, Skipped, current) != current) continue;
+                    if (current != Skipped)
+                        installEntry?.Logger.Log("[FFmpeg] FFmpeg auto-install skipped because system FFmpeg is enabled.");
+                    return;
+                }
+            }
+
+            // Turning the option off resumes the normal managed-FFmpeg setup.
+            var entry = installEntry;
+            if (entry != null && Interlocked.CompareExchange(ref state, NotStarted, Skipped) == Skipped)
+                Start(entry, settings);
         }
 
         internal static void ConfirmInstall()

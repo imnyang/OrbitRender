@@ -7,11 +7,46 @@ ROOT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 GAME_DIR="${GAME_DIR:-}"
 MSBUILD_PATH="${MSBUILD_PATH:-}"
 UI_PLATFORMS="${UI_PLATFORMS:-current}"
+COPY_TO_GAME=0
 case "$(uname -s)" in
-  Darwin*) HOST_UI_PLATFORM="macos" ;;
-  MINGW*|MSYS*|CYGWIN*) HOST_UI_PLATFORM="windows-x64" ;;
-  *) HOST_UI_PLATFORM="linux-x64" ;;
+  Darwin*) HOST_OS="macos"; HOST_UI_PLATFORM="macos" ;;
+  MINGW*|MSYS*|CYGWIN*) HOST_OS="windows"; HOST_UI_PLATFORM="windows-x64" ;;
+  *) HOST_OS="linux"; HOST_UI_PLATFORM="linux-x64" ;;
 esac
+
+usage() {
+  cat >&2 <<'USAGE'
+Usage: bash ./build.sh [--copy]
+
+Environment:
+  GAME_DIR      ADOFAI installation directory (required)
+  MSBUILD_PATH  Optional path to msbuild or dotnet
+  UI_PLATFORMS  UI Toolkit bundle platforms (default: current)
+
+Options:
+  --copy, -copy  Stop ADOFAI, copy the built mod into
+                 "$GAME_DIR/Mods/OrbitRender" and relaunch the game.
+  -h, --help     Show this help.
+USAGE
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --copy|-copy)
+      COPY_TO_GAME=1
+      shift
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "Unknown argument: $1" >&2
+      usage
+      exit 2
+      ;;
+  esac
+done
 
 if [[ -z "$GAME_DIR" ]]; then
   echo "Set GAME_DIR to the ADOFAI installation directory." >&2
@@ -104,6 +139,64 @@ for stale_name in ffmpeg ffmpeg.exe ffprobe ffprobe.exe FFmpeg-LICENSE.txt FFmpe
   fi
 done
 
-echo "Mod output: $ROOT_DIR/OrbitRender/bin/Release"
+echo "Mod output: $RELEASE_ROOT"
 echo "FFmpeg will be downloaded by the mod after first-launch consent."
-echo "Install the output folder under the game's Mods directory."
+
+if [[ "$COPY_TO_GAME" -ne 1 ]]; then
+  echo "Install the output folder under the game's Mods directory."
+  exit 0
+fi
+
+MOD_DIRECTORY="$GAME_DIR/Mods/OrbitRender"
+
+# Stop ADOFAI before replacing mod files.
+echo 'Stopping ADOFAI...'
+
+# The game process is named after its executable: "A Dance of Fire and Ice"
+# on Windows and macOS, "ADanceOfFireAndIce" on Linux.
+GAME_PROCESS_PATTERN='A Dance of Fire and Ice|ADanceOfFireAndIce'
+pids="$(pgrep -f "$GAME_PROCESS_PATTERN" || true)"
+if [[ -z "$pids" ]]; then
+  echo 'ADOFAI is not running.'
+else
+  kill $pids 2>/dev/null || true
+
+  # Wait until the processes are fully terminated so DLLs are unlocked.
+  for _ in $(seq 1 50); do
+    pids="$(pgrep -f "$GAME_PROCESS_PATTERN" || true)"
+    [[ -z "$pids" ]] && break
+    sleep 0.2
+  done
+
+  if [[ -n "$pids" ]]; then
+    kill -KILL $pids 2>/dev/null || true
+    sleep 0.5
+  fi
+
+  echo 'ADOFAI stopped.'
+fi
+
+echo "Copying OrbitRender to: $MOD_DIRECTORY"
+
+mkdir -p "$MOD_DIRECTORY"
+# Mirror the PowerShell script's Copy-Item -Recurse -Force behavior: overwrite
+# everything below the mod directory without deleting files left behind.
+cp -a "$RELEASE_ROOT/." "$MOD_DIRECTORY/"
+
+echo 'OrbitRender copied successfully.'
+
+echo 'Launching ADOFAI...'
+case "$HOST_OS" in
+  macos)
+    open 'steam://rungameid/977950'
+    ;;
+  windows)
+    cmd //c start "" 'steam://rungameid/977950'
+    ;;
+  *)
+    # Not every session has a desktop opener; a failure here must not
+    # mask the successful build and copy.
+    xdg-open 'steam://rungameid/977950' \
+      || echo 'Could not launch Steam. Start ADOFAI manually.' >&2
+    ;;
+esac
