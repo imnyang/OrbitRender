@@ -31,13 +31,9 @@ function Resolve-UnityEditor {
             $candidates.Add($environmentEditor)
         }
 
-        foreach ($name in @('Unity', 'unity-editor', 'Unity.exe')) {
-            $command = Get-Command $name -ErrorAction SilentlyContinue
-            if ($command -and $command.Source) {
-                $candidates.Add($command.Source)
-            }
-        }
-
+        # Prefer the Hub editor matching this project before PATH: a `unity` command on
+        # PATH can be the standalone Unity CLI wrapper, which rejects editor flags such as
+        # -batchmode.
         $version = $null
         $versionFile = Join-Path $ProjectRoot 'ProjectSettings/ProjectVersion.txt'
         if (Test-Path -LiteralPath $versionFile -PathType Leaf) {
@@ -75,6 +71,13 @@ function Resolve-UnityEditor {
                 $candidates.Add("/opt/Unity/Hub/Editor/$version/Editor/Unity")
                 $candidates.Add("/opt/unity/Editor/Unity")
                 $candidates.Add('/opt/Unity/Editor/Unity')
+            }
+        }
+
+        foreach ($name in @('Unity', 'unity-editor', 'Unity.exe')) {
+            $command = Get-Command $name -ErrorAction SilentlyContinue
+            if ($command -and $command.Source) {
+                $candidates.Add($command.Source)
             }
         }
     }

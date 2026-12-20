@@ -90,13 +90,10 @@ resolve_unity_editor() {
     if [[ -n "${UNITY_EDITOR:-}" ]]; then
       candidates+=("$UNITY_EDITOR")
     fi
-    local name command_path
-    for name in Unity unity-editor Unity.exe; do
-      if command_path="$(command -v "$name" 2>/dev/null)"; then
-        candidates+=("$command_path")
-      fi
-    done
 
+    # Prefer the Hub editor matching this project before PATH: a `unity` command on
+    # PATH can be the standalone Unity CLI wrapper, which rejects editor flags such as
+    # -batchmode.
     local version=""
     if [[ -f "$ROOT_DIR/ProjectSettings/ProjectVersion.txt" ]]; then
       version="$(sed -n 's/^[[:space:]]*m_EditorVersion:[[:space:]]*\([^[:space:]]*\).*/\1/p' "$ROOT_DIR/ProjectSettings/ProjectVersion.txt" | head -n 1)"
@@ -119,6 +116,13 @@ resolve_unity_editor() {
           ;;
       esac
     fi
+
+    local name command_path
+    for name in Unity unity-editor Unity.exe; do
+      if command_path="$(command -v "$name" 2>/dev/null)"; then
+        candidates+=("$command_path")
+      fi
+    done
   fi
 
   local candidate

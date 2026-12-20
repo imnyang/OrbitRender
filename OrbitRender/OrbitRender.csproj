@@ -80,7 +80,7 @@
   <Copy SourceFiles="../ipc/vendor/LICENSE_MANAGED_WEBSOCKET.txt" DestinationFolder="$(DistributionStagingDirectory)" />
   <Copy SourceFiles="../ipc/vendor/LICENSE_MANAGED_WEBSOCKET.txt" DestinationFolder="$(TargetDir)" />
   <Copy SourceFiles="@(DistributionContent)" DestinationFiles="@(DistributionContent->'$(DistributionStagingDirectory)/%(Filename)%(Extension)')" />
-  <Copy SourceFiles="../LICENSE" DestinationFolder="$(DistributionStagingDirectory)" />
+  <Copy SourceFiles="../LICENSE" DestinationFiles="$(DistributionStagingDirectory)/LICENSE.md" />
   <MakeDir Directories="$(DistributionStagingDirectory)/docs" />
   <ItemGroup>
    <DistributionLicense Include="$(DistributionStagingDirectory)/*LICENSE*" />
