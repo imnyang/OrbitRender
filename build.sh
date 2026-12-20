@@ -6,7 +6,7 @@ set -euo pipefail
 ROOT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 GAME_DIR="${GAME_DIR:-}"
 MSBUILD_PATH="${MSBUILD_PATH:-}"
-UI_PLATFORMS="${UI_PLATFORMS:-current}"
+UI_PLATFORMS="${UI_PLATFORMS:-all}"
 COPY_TO_GAME=0
 case "$(uname -s)" in
   Darwin*) HOST_OS="macos"; HOST_UI_PLATFORM="macos" ;;
@@ -16,22 +16,28 @@ esac
 
 usage() {
   cat >&2 <<'USAGE'
-Usage: bash ./build.sh [--copy]
+Usage: bash ./build.sh [--for-this-machine] [--copy]
 
 Environment:
   GAME_DIR      ADOFAI installation directory (required)
   MSBUILD_PATH  Optional path to msbuild or dotnet
-  UI_PLATFORMS  UI Toolkit bundle platforms (default: current)
+  UI_PLATFORMS  UI Toolkit bundle platforms (default: all)
 
 Options:
-  --copy, -copy  Stop ADOFAI, copy the built mod into
-                 "$GAME_DIR/Mods/OrbitRender" and relaunch the game.
-  -h, --help     Show this help.
+  --for-this-machine  Include only the UI Toolkit bundle for this
+                      machine's OS instead of all platforms.
+  --copy, -copy       Stop ADOFAI, copy the built mod into
+                      "$GAME_DIR/Mods/OrbitRender" and relaunch the game.
+  -h, --help          Show this help.
 USAGE
 }
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --for-this-machine)
+      UI_PLATFORMS="current"
+      shift
+      ;;
     --copy|-copy)
       COPY_TO_GAME=1
       shift

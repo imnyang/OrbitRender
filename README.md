@@ -80,7 +80,7 @@ ADOFAI 에디터에서 커스텀 레벨을 열고 `File → Export Video`를 선
 
 `./build.ps1` 또는 `GAME_DIR="게임 설치 경로" bash ./build.sh`로 빌드합니다. Rider에서 빌드해도 저장소의 `Build/` 폴더에 `OrbitRender-yyyyMMdd-HHmmss-fff.zip`이 자동 생성됩니다. ZIP 최상위에 모드 DLL, `Info.json`, UI 번들이 포함되고 라이선스 파일은 `docs/`에 모입니다. 번역 파일은 모드 DLL에 내장되므로 ZIP에 별도로 넣지 않습니다.
 
-UI Toolkit 번들은 `UiToolkitRuntime/build-assets.ps1` 또는 `UiToolkitRuntime/build-assets.sh`가 Unity Editor로 생성합니다. Unity 경로는 `-UnityEditor`/`--unity`, `UNITY_EDITOR` 환경 변수, `PATH`, Unity Hub 기본 설치 경로 순서로 찾습니다. 빌드 스크립트는 이미 최신인 번들은 다시 만들지 않으며, Debug 빌드는 현재 플랫폼 번들만 요구합니다. 전체 플랫폼 번들이 필요하면 `UI_PLATFORMS=all`(bash) 또는 `-UiPlatforms all`(PowerShell)로 빌드하거나 CI의 `ui-bundles` 아티팩트를 받아 `OrbitRender/bin/Release/ui/`에 풀어 놓으면 Unity 설치 없이 C#만 빌드할 수 있습니다.
+UI Toolkit 번들은 `UiToolkitRuntime/build-assets.ps1` 또는 `UiToolkitRuntime/build-assets.sh`가 Unity Editor로 생성합니다. Unity 경로는 `-UnityEditor`/`--unity`, `UNITY_EDITOR` 환경 변수, `PATH`, Unity Hub 기본 설치 경로 순서로 찾습니다. 빌드 스크립트는 이미 최신인 번들은 다시 만들지 않으며, Debug 빌드는 현재 플랫폼 번들만 요구합니다. bash 빌드는 기본적으로 모든 운영체제의 번들을 포함하고, 현재 운영체제용만 빌드하려면 `--for-this-machine`을 붙입니다. `UI_PLATFORMS`(bash) 또는 `-UiPlatforms`(PowerShell)로 플랫폼을 직접 지정하거나 CI의 `ui-bundles` 아티팩트를 받아 `OrbitRender/bin/Release/ui/`에 풀어 놓으면 Unity 설치 없이 C#만 빌드할 수 있습니다.
 
 ## License
 
