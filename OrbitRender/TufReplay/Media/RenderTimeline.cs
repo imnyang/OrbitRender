@@ -34,12 +34,4 @@ public sealed class RenderTimeline
 
     public double RateAtOutput(double outputUs) => WonTimeUs.HasValue && outputUs >= ReplayToOutput(WonTimeUs.Value)
         ? 1 : GameplayRate;
-
-    public object[] ToSegments()
-    {
-        var segments = new List<object> { new { outputTimeUs = 0L, replayTimeUs = (long)Math.Round(-GameplayStartUs * GameplayRate), rate = GameplayRate } };
-        if (WonTimeUs.HasValue)
-            segments.Add(new { outputTimeUs = (long)Math.Round(ReplayToOutput(WonTimeUs.Value)), replayTimeUs = WonTimeUs.Value, rate = 1d });
-        return segments.ToArray();
-    }
 }
