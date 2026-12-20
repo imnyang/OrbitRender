@@ -1,7 +1,7 @@
 # ADOFAI IPC SDK
 
 These DLLs are built from [ADOFAI IPC](https://github.com/KGH1113/adofai-ipc)
-commit `1c284100a34a3840910dd818480044ea0dfb1392`, product version 2.1.0.
+commit `32aaec9a41fde09344426239cea411bae5cfc9af`, product version 2.2.0.
 The accompanying MIT licenses are in `LICENSE` and `LICENSE_MANAGED_WEBSOCKET.txt`.
 The loader and contracts DLLs
 belong next to OrbitRender.dll; the runtime and manifest belong in `ipc/`.

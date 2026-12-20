@@ -23,7 +23,7 @@ namespace OrbitRender.Render.Jobs
             {
                 var modsDirectory = GetModsDirectory(Main.Entry.Path);
                 var runtime = IpcLoader.GetRuntime(modsDirectory,
-                    new RuntimeRequirements("2.1.0", 1, 3, "commands", "downloads", "typed-files"));
+                    new RuntimeRequirements("2.2.0", 1, 3, "commands", "downloads", "typed-files"));
                 Register(runtime);
             }
             catch (Exception error)

@@ -1,8 +1,8 @@
 {
   "private": true,
   "devDependencies": {
-    "@adofai-ipc/typespec": "2.1.0",
-    "adofai-ipc": "2.1.0",
+    "@adofai-ipc/typespec": "2.2.0",
+    "adofai-ipc": "2.2.0",
     "ws": "8.18.3"
   },
   "scripts": {

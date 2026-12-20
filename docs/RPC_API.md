@@ -46,13 +46,13 @@ Unknown paths return `404` with a JSON error object.
 
 ### ADOFAI IPC SDK integration
 
-OrbitRender bundles ADOFAI IPC SDK 2.1.0 and registers the `orbitrender` contract when the mod is enabled. A separate AdofaiIpc mod is not required. The shared runtime remains active when OrbitRender is disabled; OrbitRender disposes its own registration. Browser connections are limited to these exact origins:
+OrbitRender bundles ADOFAI IPC SDK 2.2.0 and registers the `orbitrender` contract when the mod is enabled. A separate AdofaiIpc mod is not required. The shared runtime remains active when OrbitRender is disabled; OrbitRender disposes its own registration. Browser connections are limited to these exact origins:
 
 - `https://orbitrender.imnya.ng`
 - `https://tufreplay.impl1113.dev`, `https://tufreplay-dev.impl1113.dev`, `https://tufreplay-auto.impl1113.dev`
 - `http://localhost`, `http://127.0.0.1`, and those two hosts with ports `5173`, `5174`, or `4173`
 
-The TypeSpec source is `ipc/main.tsp`. Generated C# and TypeScript packages share the same contract hash; web clients must use the matching generated package in `ipc/generated/typescript` and `adofai-ipc` 2.1.0. Run `pnpm install` and `pnpm check` in `ipc/` to verify generated files.
+The TypeSpec source is `ipc/main.tsp`. Generated C# and TypeScript packages share the same contract hash; web clients must use the matching generated package in `ipc/generated/typescript` and `adofai-ipc` 2.2.0. Run `pnpm install` and `pnpm check` in `ipc/` to verify generated files.
 
 ```ts
 import { ipc } from "adofai-ipc";

@@ -9,19 +9,19 @@ importers:
   .:
     devDependencies:
       '@adofai-ipc/typespec':
-        specifier: 2.1.0
-        version: 2.1.0
+        specifier: 2.2.0
+        version: 2.2.0
       adofai-ipc:
-        specifier: 2.1.0
-        version: 2.1.0
+        specifier: 2.2.0
+        version: 2.2.0
       ws:
         specifier: 8.18.3
         version: 8.18.3
 
 packages:
 
-  '@adofai-ipc/typespec@2.1.0':
-    resolution: {integrity: sha512-HvSze+AqMj47Hu566FO8UEWE5h//lMsVKrK0QTmLTI5TgYeZ/3PwTHezX5iZDEKAj43E1oFy4nPHvjShbGS6Xw==}
+  '@adofai-ipc/typespec@2.2.0':
+    resolution: {integrity: sha512-UrrXvfZSbXQ4oRd/dM+KwXR+awF0JOHqaTcDIqfGXUDIk3W/kEib0V4j9frbBd/MVkYlZRYXIaIvnpEqetZvbg==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -104,8 +104,8 @@ packages:
     engines: {node: '>=22.0.0'}
     hasBin: true
 
-  adofai-ipc@2.1.0:
-    resolution: {integrity: sha512-7Ofoi9nQuNec8iP6/G7LYPn8Sq1Bgvvp5QDjnnAoyda7H+xivn9CAZJB5DDRfeQy49sFYCx8qpm7FpifwPsbfA==}
+  adofai-ipc@2.2.0:
+    resolution: {integrity: sha512-7zaGMENW8gOmXD6xc51V2ashAau4NsUGcHaTi6JCUvXclhSalJ1O+4pI9JoeYSWN/YgJjaOjdIOg5ARpvfu3sw==}
     engines: {node: '>=18'}
 
   ajv@8.20.0:
@@ -305,7 +305,7 @@ packages:
 
 snapshots:
 
-  '@adofai-ipc/typespec@2.1.0':
+  '@adofai-ipc/typespec@2.2.0':
     dependencies:
       '@typespec/compiler': 1.17.0
       typescript: 5.9.3
@@ -387,7 +387,7 @@ snapshots:
     transitivePeerDependencies:
       - '@types/node'
 
-  adofai-ipc@2.1.0: {}
+  adofai-ipc@2.2.0: {}
 
   ajv@8.20.0:
     dependencies:
