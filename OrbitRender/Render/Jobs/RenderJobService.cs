@@ -7,7 +7,6 @@ using Newtonsoft.Json;
 using OrbitRender;
 using OrbitRender.Core.Formats;
 using OrbitRender.Core.Settings;
-using OrbitRender.Ipc.Generated;
 using OrbitRender.Render.Controller;
 using OrbitRender.Render.Hosting;
 
@@ -413,9 +412,9 @@ namespace OrbitRender.Render.Jobs
     }
 
     /// <summary>
-    /// Owns render job lifecycle for every front end: the HTTP RPC listener, the
-    /// optional ADOFAI IPC mod, and the C# <see cref="RenderApi"/> facade used by
-    /// other mods. Opening the recorded level, rendering, and cleanup stay in
+    /// Owns render job lifecycle for every front end: the HTTP RPC listener and
+    /// the C# <see cref="RenderApi"/> facade used by other mods. Opening the
+    /// recorded level, rendering, and cleanup stay in
     /// <see cref="RendererController"/>; this type only owns job identity, state
     /// snapshots, and duplicate-start protection.
     /// </summary>
@@ -498,7 +497,7 @@ namespace OrbitRender.Render.Jobs
             return FindJob(id).Snapshot();
         }
 
-        /// <summary>Legacy response shape used by the HTTP listener and the ADOFAI IPC mod.</summary>
+        /// <summary>Response shape used by the HTTP listener.</summary>
         internal object CreateJob(string body, out int status)
         {
             RpcRenderPayload payload;

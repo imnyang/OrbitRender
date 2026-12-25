@@ -1,7 +1,6 @@
 bin/
 obj/
 /packages/
-/ipc/node_modules/
 /Build/
 riderModule.iml
 /_ReSharper.Caches/

@@ -4,7 +4,6 @@ using System.Linq;
 using UnityEngine;
 using UnityEngine.UIElements;
 using OrbitRender.Core;
-using OrbitRender.Ipc.Generated;
 using OrbitRender.Render.Controller;
 using OrbitRender.UI.Export;
 using OrbitRender.UI.Toolkit;

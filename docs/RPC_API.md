@@ -44,39 +44,6 @@ The server binds only to the loopback address. Do not expose it through an unaut
 
 Unknown paths return `404` with a JSON error object.
 
-### ADOFAI IPC SDK integration
-
-OrbitRender bundles ADOFAI IPC SDK 2.1.0 and registers the `orbitrender` contract when the mod is enabled. A separate AdofaiIpc mod is not required. The shared runtime remains active when OrbitRender is disabled; OrbitRender disposes its own registration. Browser connections are limited to these exact origins:
-
-- `https://orbitrender.imnya.ng`
-- `https://tufreplay.impl1113.dev`, `https://tufreplay-dev.impl1113.dev`, `https://tufreplay-auto.impl1113.dev`
-- `http://localhost`, `http://127.0.0.1`, and those two hosts with ports `5173`, `5174`, or `4173`
-
-The TypeSpec source is `ipc/main.tsp`. Generated C# and TypeScript packages share the same contract hash; web clients must use the matching generated package in `ipc/generated/typescript` and `adofai-ipc` 2.1.0. Run `pnpm install` and `pnpm check` in `ipc/` to verify generated files.
-
-```ts
-import { ipc } from "adofai-ipc";
-import { OrbitRenderIpcContract } from "@orbitrender/ipc";
-
-const app = ipc.registerApp({ displayName: "OrbitRender web" });
-const renderer = app.use(OrbitRenderIpcContract, {});
-await renderer.ready();
-const job = await renderer.createRender({ options: { levelPath: "C:/Levels/MyLevel.adofai" } });
-let status;
-do {
-  await new Promise(resolve => setTimeout(resolve, 1000));
-  status = await renderer.renderStatus({ id: job.id });
-} while (!["completed", "failed", "cancelled"].includes(status.state));
-if (status.state !== "completed") throw new Error(status.error ?? status.state);
-const file = await renderer.downloadRender({ id: job.id });
-await file.download();
-// Dispose app when the page is closed.
-```
-
-The other methods are `health()`, `listJobs()`, and `cancelRender({ id })`. SDK `createRender` wraps options in an `options` object. The returned `statusUrl` and `downloadUrl` refer to the optional primary HTTP listener, not the SDK. Use `renderStatus` and `downloadRender` through the SDK. `downloadRender` returns an SDK file rather than an HTTP ticket.
-
-The TypeSpec contract is the source of truth for the SDK types. Its `RenderOptions` is a subset of the HTTP request fields below: it omits the compatibility aliases (`path`, `fps`, `bitrate`, `codec`, `audio`), `bitrateKbps`, `randomSeed`, `proResProfile`, and `noPreview`, and it includes `showModOverlay`. Its `Job` model exposes the core status fields (`id`, `state`, `levelPath`, `settings`, `outputPath`, `totalFrames`, `capturedFrames`, `progress`, `error`, `updatedUtc`), not `message`, `warnings`, structured error details, or finishing fields; `RenderSettings` omits `bitrateKbps`, `randomSeed`, `proResProfile`, `noPreview`, and the output directory. Use the HTTP API when you need those fields.
-
 ## 3. Health
 
 ### Request

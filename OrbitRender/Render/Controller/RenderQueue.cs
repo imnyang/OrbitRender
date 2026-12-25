@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using OrbitRender.Ipc.Generated;
 using OrbitRender.Render.Capture;
 
 namespace OrbitRender.Render.Controller

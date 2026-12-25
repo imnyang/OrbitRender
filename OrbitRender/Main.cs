@@ -25,7 +25,6 @@ namespace OrbitRender
         internal static int RpcPort { get; private set; } = 1108;
         internal static RendererRpcServer RpcServer { get; private set; }
         internal static RenderJobService RenderJobs { get; private set; }
-        private static ADOFAIIpcBridge ipcBridge;
         internal static RendererSettings Settings;
         internal static bool IsBatchMode { get; private set; }
         private static Harmony harmony;
@@ -179,17 +178,15 @@ namespace OrbitRender
             if (RenderJobs != null || RendererController.Instance == null) return;
             try
             {
-                // The shared job service is always available to optional AdofaiIpc
-                // and to other mods through RenderApi. Only the primary HTTP
-                // listener requires the launch option.
+                // The shared job service is always available to other mods
+                // through RenderApi. Only the primary HTTP listener requires
+                // the launch option.
                 RenderJobs = new RenderJobService(RendererController.Instance);
                 if (RpcEnabled)
                 {
                     RpcServer = new RendererRpcServer(RenderJobs, RpcPort);
                     RpcServer.Start();
                 }
-                ipcBridge = new ADOFAIIpcBridge(RenderJobs);
-                ipcBridge.Initialize();
             }
             catch (Exception ex)
             {
@@ -201,8 +198,6 @@ namespace OrbitRender
 
         private static void StopRpcServer()
         {
-            ipcBridge?.Dispose();
-            ipcBridge = null;
             var server = RpcServer;
             RpcServer = null;
             RenderJobs = null;

@@ -289,7 +289,7 @@ string cancelled = RenderApi.Cancel(jobId);    // 취소 요청 후의 스냅샷
 - `StartReplay(manifestPath, optionsJson)`는 삭제되었습니다. `StartHostedReplay(requestJson, host)`를 사용하세요.
 - 녹화 번들 읽기, 레벨 해시 확인, 입력·판정 재생, 녹화 설정, 키보드 호환 패치, 오버레이 모드 연동은 TUFReplay로 옮겨졌습니다.
 - `OrbitRender.OverlayApi`는 삭제되었습니다. 오버레이·키뷰어 모드는 TUFReplay의 `ReplayApi`로 연동합니다. [Overlay API 안내](Overlay-API.md)를 참고하세요.
-- RPC와 ADOFAI IPC의 `replayManifestPath` 옵션은 `render_replay_manifest_unsupported`로 거부됩니다.
+- RPC의 `replayManifestPath` 옵션은 `render_replay_manifest_unsupported`로 거부됩니다.
 
 ## 오디오 지연
 

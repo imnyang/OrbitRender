@@ -5,14 +5,13 @@ using System.Text;
 using System.Threading;
 using Newtonsoft.Json;
 using OrbitRender.Core.Formats;
-using OrbitRender.Ipc.Generated;
 
 namespace OrbitRender.Render.Jobs
 {
     /// <summary>
     /// Optional loopback HTTP front end over <see cref="RenderJobService"/>.
-    /// Jobs and state live in the service so the HTTP listener, ADOFAI IPC, and
-    /// the C# <see cref="RenderApi"/> facade always agree.
+    /// Jobs and state live in the service so the HTTP listener and the C#
+    /// <see cref="RenderApi"/> facade always agree.
     /// </summary>
     internal sealed class RendererRpcServer : IDisposable
     {

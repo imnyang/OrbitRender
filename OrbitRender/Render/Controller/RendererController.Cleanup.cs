@@ -13,7 +13,6 @@ using OrbitRender.Core;
 using OrbitRender.UI.Toolkit;
 using OrbitRender.Core.Formats;
 using OrbitRender.Core.Settings;
-using OrbitRender.Ipc.Generated;
 using OrbitRender.Render.Capture;
 using OrbitRender.Render.Diagnostics;
 using OrbitRender.Render.Encoders;

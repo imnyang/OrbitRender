@@ -14,7 +14,7 @@ using OrbitRender.Render.Controller;
 namespace TUFReplayRenderer.Replay;
 
 // Only standard API call sites in assemblies owning overlay canvases are changed.
-// Host, encoder and IPC clocks stay real. No mod-specific fields/functions are used.
+// Host and encoder clocks stay real. No mod-specific fields/functions are used.
 internal sealed class OptionalModClock : IDisposable
 {
     private static OptionalModClock active;
