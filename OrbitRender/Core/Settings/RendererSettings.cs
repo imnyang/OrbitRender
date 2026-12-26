@@ -217,6 +217,8 @@ namespace OrbitRender.Core.Settings
         // distro builds may omit encoders the render depends on.
         [Draw(DrawType.Ignore)]
         public bool UseSystemFfmpeg = false;
+        [Draw(DrawType.Ignore)]
+        public bool AutoUpdate = true;
 
         // FFmpeg is downloaded only after the user explicitly approves it on
         // the first launch. This is intentionally hidden from the UMM form;

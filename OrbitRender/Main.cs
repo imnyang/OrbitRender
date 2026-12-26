@@ -81,7 +81,7 @@ namespace OrbitRender
                 // Batchmode still performs the normal FFmpeg availability check;
                 // installation remains gated by explicit user consent.
                 FfmpegInstaller.Start(entry, Settings);
-                UpdateManager.Start(entry);
+                UpdateManager.Start(entry, Settings);
                 entry.OnToggle = (mod, enabled) =>
                 {
                     if (!enabled)

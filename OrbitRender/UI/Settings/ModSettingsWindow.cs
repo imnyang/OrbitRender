@@ -18,6 +18,7 @@ namespace OrbitRender.UI.Settings
             {
                 DrawHotkeySettings();
                 DrawFfmpegSettings();
+                DrawUpdateSettings();
             }
             finally { GUI.enabled = previousGuiEnabled; }
         }
@@ -52,6 +53,35 @@ namespace OrbitRender.UI.Settings
                 FfmpegInstaller.OnSystemFfmpegSettingChanged(Settings);
             }
             GUILayout.Label(Localization.Get("use-system-ffmpeg-help"));
+        }
+
+        private static void DrawUpdateSettings()
+        {
+            GUILayout.Space(8f);
+            var autoUpdate = GUILayout.Toggle(Settings.AutoUpdate, Localization.Get("auto-update"));
+            if (autoUpdate != Settings.AutoUpdate)
+            {
+                Settings.AutoUpdate = autoUpdate;
+                if (Main.Entry != null) Settings.Save(Main.Entry);
+            }
+            GUILayout.BeginHorizontal();
+            var previousEnabled = GUI.enabled;
+            GUI.enabled = previousEnabled && !UpdateManager.IsRunning;
+            if (GUILayout.Button(UpdateManager.IsRunning
+                ? Localization.Get("checking-for-updates")
+                : Localization.Get("check-for-updates"), GUILayout.Width(160f)))
+            {
+                UpdateManager.CheckNow(Main.Entry);
+            }
+            GUI.enabled = previousEnabled;
+            var status = UpdateManager.StatusMessage;
+            if (!string.IsNullOrEmpty(status))
+            {
+                var localized = status.StartsWith("update-status-") ? Localization.Get(status) : status;
+                GUILayout.Label(localized);
+            }
+            GUILayout.FlexibleSpace();
+            GUILayout.EndHorizontal();
         }
     }
 }

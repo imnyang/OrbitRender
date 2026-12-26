@@ -5,7 +5,10 @@ using System.Reflection;
 using System.Threading;
 using Newtonsoft.Json;
 using UnityModManagerNet;
+using OrbitRender.Core.Settings;
 using OrbitRender.Render.Controller;
+using OrbitRender.UI.Export;
+using OrbitRender.UI.Toolkit;
 
 namespace OrbitRender
 {
@@ -13,29 +16,58 @@ namespace OrbitRender
     /// Automatic updates from GitHub releases.
     ///
     /// Flow: check (background) -> download + verify + extract into &lt;mod&gt;/.update (background)
-    /// -> install on the main thread while no render is running -> hot reload through Unity Mod Manager.
-    /// If the loaded files are locked, the verified package is installed by a detached helper after
+    /// -> release UI bundle lock &amp; install on the main thread while no render is running
+    /// -> hot reload through Unity Mod Manager.
+    /// If any loaded file is still locked, the verified package is installed by a detached helper after
     /// the game exits. A failed install is rolled back and never leaves a half-updated mod.
     /// </summary>
     internal static class UpdateManager
     {
         private const string WorkFolder = ".update";
-        private static int started;
+        private static int running;
         private static readonly ConcurrentQueue<Action> mainThreadActions = new ConcurrentQueue<Action>();
         private static string baseDisplayName;
+        private static volatile string pendingDisplayName;
+        private static volatile bool hasPendingDisplayName;
+        private static volatile string statusMessage;
 
-        internal static void Start(UnityModManager.ModEntry entry)
+        internal static bool IsRunning => Volatile.Read(ref running) != 0;
+        internal static string StatusMessage => statusMessage;
+
+        internal static void Start(UnityModManager.ModEntry entry, RendererSettings settings)
         {
-            if (entry == null || Interlocked.Exchange(ref started, 1) != 0) return;
+            if (entry == null) return;
+            if (baseDisplayName == null) baseDisplayName = DisplayNameOf(entry);
             if (Environment.GetEnvironmentVariable("ORBITRENDER_DISABLE_UPDATE") == "1") return;
-
-            baseDisplayName = DisplayNameOf(entry);
-            ThreadPool.QueueUserWorkItem(_ => Run(entry));
+            if (settings != null && !settings.AutoUpdate) return;
+            BeginCheck(entry, false);
         }
 
-        /// <summary>Runs queued install steps on Unity's main thread, never while a render is active.</summary>
+        internal static void CheckNow(UnityModManager.ModEntry entry)
+        {
+            if (entry == null) return;
+            if (baseDisplayName == null) baseDisplayName = DisplayNameOf(entry);
+            BeginCheck(entry, true);
+        }
+
+        private static void BeginCheck(UnityModManager.ModEntry entry, bool manual)
+        {
+            if (Interlocked.CompareExchange(ref running, 1, 0) != 0) return;
+            statusMessage = null;
+            ThreadPool.QueueUserWorkItem(_ => Run(entry, manual));
+        }
+
+        /// <summary>Runs queued status/install steps on Unity's main thread, never installing while a render is active.</summary>
         internal static void PumpMainThread()
         {
+            if (hasPendingDisplayName)
+            {
+                hasPendingDisplayName = false;
+                var name = pendingDisplayName;
+                if (Main.Entry?.Info != null && name != null)
+                    Main.Entry.Info.DisplayName = name;
+            }
+
             Action action;
             while (!IsRendering() && mainThreadActions.TryDequeue(out action))
             {
@@ -44,85 +76,115 @@ namespace OrbitRender
             }
         }
 
-        private static void Run(UnityModManager.ModEntry entry)
+        private static void Run(UnityModManager.ModEntry entry, bool manual)
         {
             var work = Path.Combine(entry.Path, WorkFolder);
+            var handedOffToMainThread = false;
             try
             {
                 // A helper from a previous session may still be copying; leave its files alone.
-                if (UpdateInstaller.IsHelperActive(work)) return;
+                if (UpdateInstaller.IsHelperActive(work))
+                {
+                    if (manual) statusMessage = "update-status-pending-restart";
+                    return;
+                }
                 DeleteDirectory(work);
 
-                SetStatus(entry, "Checking update...");
+                SetStatus("Checking update...");
                 var release = UpdateTransport.GetLatestRelease();
                 Version current;
                 if (release == null
                     || !UpdateVersion.TryParse(entry.Version == null ? null : entry.Version.ToString(), out current)
                     || release.Version <= current)
                 {
-                    ClearStatus(entry);
+                    ClearStatus();
+                    if (manual) statusMessage = "update-status-up-to-date";
                     return;
                 }
 
                 Log("Update " + UpdateVersion.Format(release.Version) + " found (installed " + UpdateVersion.Format(current) + ").");
                 Directory.CreateDirectory(work);
                 var archive = Path.Combine(work, "release.zip");
-                SetStatus(entry, "Updating... 0%");
-                UpdateTransport.Download(release, archive, p => SetStatus(entry, "Updating... " + p + "%"));
+                SetStatus("Updating... 0%");
+                UpdateTransport.Download(release, archive, p => SetStatus("Updating... " + p + "%"));
 
-                SetStatus(entry, "Updating... unpacking");
+                SetStatus("Updating... unpacking");
                 var packageRoot = UpdatePackage.ExtractAndValidate(archive, Path.Combine(work, "package"), release.Version);
                 UpdatePackage.EnsureUnixExecutables(packageRoot);
                 File.Delete(archive);
 
-                SetStatus(entry, "Updating... waiting");
+                SetStatus("Updating... waiting");
+                handedOffToMainThread = true;
                 mainThreadActions.Enqueue(() => Apply(entry, release.Version, packageRoot, work));
             }
             catch (Exception ex)
             {
-                ClearStatus(entry);
+                ClearStatus();
                 DeleteDirectory(work);
+                if (manual) statusMessage = ex.Message;
                 Log("Automatic update failed: " + ex.Message);
+            }
+            finally
+            {
+                if (!handedOffToMainThread)
+                    Interlocked.Exchange(ref running, 0);
             }
         }
 
         private static void Apply(UnityModManager.ModEntry entry, Version version, string packageRoot, string work)
         {
-            SetStatus(entry, "Updating... installing");
             try
             {
-                UpdateInstaller.Install(packageRoot, entry.Path, Path.Combine(work, "backup"));
-            }
-            catch (Exception ex)
-            {
-                // Files in use (e.g. the loaded DLL): install after ADOFAI exits instead.
-                Log("Could not replace loaded files (" + ex.Message + "); the update will install after ADOFAI exits.");
+                SetStatus("Updating... installing");
+                // Release UI Toolkit AssetBundle handle before overwriting files so Windows
+                // does not block in-place replacement of ui.bundle during hot reload.
+                ExportVideoDialog.CloseDialog();
+                ModalDialog.CloseAll();
+                ErrorToast.Close();
+                UiToolkitOverlay.Dispose();
+
                 try
                 {
-                    UpdateInstaller.ScheduleAfterExit(packageRoot, entry.Path, work);
-                    SetStatus(entry, "Update pending restart");
+                    UpdateInstaller.Install(packageRoot, entry.Path, Path.Combine(work, "backup"));
                 }
-                catch (Exception scheduleError)
+                catch (Exception ex)
                 {
-                    ClearStatus(entry);
-                    DeleteDirectory(work);
-                    Log("Could not schedule the update installer: " + scheduleError.Message);
+                    // Files in use (e.g. a locked DLL): install after ADOFAI exits instead.
+                    Log("Could not replace loaded files (" + ex.Message + "); the update will install after ADOFAI exits.");
+                    try
+                    {
+                        UpdateInstaller.ScheduleAfterExit(packageRoot, entry.Path, work);
+                        SetStatus("Update pending restart");
+                        statusMessage = "update-status-pending-restart";
+                    }
+                    catch (Exception scheduleError)
+                    {
+                        ClearStatus();
+                        DeleteDirectory(work);
+                        statusMessage = scheduleError.Message;
+                        Log("Could not schedule the update installer: " + scheduleError.Message);
+                    }
+                    return;
                 }
-                return;
-            }
 
-            // Files are now up to date on disk. From here on a failure only means "restart needed".
-            try
-            {
-                ReloadMod(entry);
-                DeleteDirectory(work);
-                Log("Update " + UpdateVersion.Format(version) + " applied without restarting ADOFAI.");
+                // Files are now up to date on disk. From here on a failure only means "restart needed".
+                try
+                {
+                    ReloadMod(entry);
+                    DeleteDirectory(work);
+                    Log("Update " + UpdateVersion.Format(version) + " applied without restarting ADOFAI.");
+                }
+                catch (Exception ex)
+                {
+                    DeleteDirectory(work);
+                    SetStatus("Restart to finish update");
+                    statusMessage = "update-status-pending-restart";
+                    Log("Update " + UpdateVersion.Format(version) + " installed; hot reload unavailable (" + ex.Message + "). Restart ADOFAI to finish.");
+                }
             }
-            catch (Exception ex)
+            finally
             {
-                DeleteDirectory(work);
-                SetStatus(entry, "Restart to finish update");
-                Log("Update " + UpdateVersion.Format(version) + " installed; hot reload unavailable (" + ex.Message + "). Restart ADOFAI to finish.");
+                Interlocked.Exchange(ref running, 0);
             }
         }
 
@@ -171,15 +233,18 @@ namespace OrbitRender
             return string.IsNullOrEmpty(entry.Info.DisplayName) ? entry.Info.Id : entry.Info.DisplayName;
         }
 
-        private static void SetStatus(UnityModManager.ModEntry entry, string status)
+        private static void SetStatus(string status)
         {
-            if (entry.Info != null)
-                entry.Info.DisplayName = baseDisplayName + " <color=grey>[" + status + "]</color>";
+            if (baseDisplayName == null) return;
+            pendingDisplayName = baseDisplayName + " <color=grey>[" + status + "]</color>";
+            hasPendingDisplayName = true;
         }
 
-        private static void ClearStatus(UnityModManager.ModEntry entry)
+        private static void ClearStatus()
         {
-            if (entry.Info != null) entry.Info.DisplayName = baseDisplayName;
+            if (baseDisplayName == null) return;
+            pendingDisplayName = baseDisplayName;
+            hasPendingDisplayName = true;
         }
 
         private static void DeleteDirectory(string path)

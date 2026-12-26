@@ -59,28 +59,43 @@ namespace OrbitRender
         internal static void ScheduleAfterExit(string packageRoot, string targetDirectory, string workDirectory)
         {
             var pid = Process.GetCurrentProcess().Id;
-            File.WriteAllText(Path.Combine(workDirectory, ApplyingMarker), DateTime.UtcNow.ToString("o"));
+            var marker = Path.Combine(workDirectory, ApplyingMarker);
+            File.WriteAllText(marker, DateTime.UtcNow.ToString("o"));
 
+            int helperPid;
             if (Path.DirectorySeparatorChar == '\\')
             {
                 var script = Path.Combine(workDirectory, "apply-update.ps1");
                 File.WriteAllText(script, WindowsScript(pid, packageRoot, targetDirectory, workDirectory), new UTF8Encoding(true));
-                Launch("powershell.exe", "-NoLogo -NoProfile -ExecutionPolicy Bypass -File \"" + script + "\"");
+                helperPid = Launch("powershell.exe", "-NoLogo -NoProfile -ExecutionPolicy Bypass -File \"" + script + "\"");
             }
             else
             {
                 var script = Path.Combine(workDirectory, "apply-update.sh");
                 File.WriteAllText(script, UnixScript(pid, packageRoot, targetDirectory, workDirectory), new UTF8Encoding(false));
                 // Interpreter passed explicitly: no shebang / FHS path needed (works on NixOS).
-                Launch("sh", ShellQuote(script));
+                helperPid = Launch("sh", ShellQuote(script));
             }
+            File.WriteAllText(marker, helperPid.ToString());
         }
 
-        /// <summary>True while a helper started within the last few minutes may still be installing.</summary>
+        /// <summary>True while a detached helper process is still running.</summary>
         internal static bool IsHelperActive(string workDirectory)
         {
             var marker = Path.Combine(workDirectory, ApplyingMarker);
-            return File.Exists(marker) && DateTime.UtcNow - File.GetLastWriteTimeUtc(marker) < TimeSpan.FromMinutes(5);
+            if (!File.Exists(marker)) return false;
+            try
+            {
+                int helperPid;
+                if (int.TryParse(File.ReadAllText(marker).Trim(), out helperPid) && helperPid > 0)
+                {
+                    using (var process = Process.GetProcessById(helperPid))
+                        return !process.HasExited;
+                }
+            }
+            catch (ArgumentException) { return false; }
+            catch { /* fall through to timestamp check */ }
+            return DateTime.UtcNow - File.GetLastWriteTimeUtc(marker) < TimeSpan.FromMinutes(5);
         }
 
         private static void Rollback(string target, string backupDirectory, List<string> backedUp, List<string> created)
@@ -120,7 +135,7 @@ namespace OrbitRender
             return path.Substring(root.Length).TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         }
 
-        private static void Launch(string fileName, string arguments)
+        private static int Launch(string fileName, string arguments)
         {
             var process = Process.Start(new ProcessStartInfo
             {
@@ -131,7 +146,9 @@ namespace OrbitRender
                 WindowStyle = ProcessWindowStyle.Hidden
             });
             if (process == null) throw new InvalidOperationException("Could not start the update installer.");
+            var id = process.Id;
             process.Dispose();
+            return id;
         }
 
         private static string WindowsScript(int pid, string source, string target, string work)
@@ -142,7 +159,7 @@ namespace OrbitRender
                 "$source = " + PsQuote(source) + "\r\n" +
                 "$target = " + PsQuote(target) + "\r\n" +
                 "$work = " + PsQuote(work) + "\r\n" +
-                "for ($i = 0; $i -lt 240; $i++) { if (-not (Get-Process -Id $pidToWait -ErrorAction SilentlyContinue)) { break }; Start-Sleep -Milliseconds 500 }\r\n" +
+                "try { Wait-Process -Id $pidToWait -ErrorAction SilentlyContinue } catch {}\r\n" +
                 "$ok = $false\r\n" +
                 "for ($i = 0; $i -lt 30 -and -not $ok; $i++) {\r\n" +
                 "  try {\r\n" +
@@ -167,8 +184,7 @@ namespace OrbitRender
                 "source=" + ShellQuote(source) + "\n" +
                 "target=" + ShellQuote(target) + "\n" +
                 "work=" + ShellQuote(work) + "\n" +
-                "i=0\n" +
-                "while kill -0 \"$pid_to_wait\" 2>/dev/null && [ $i -lt 240 ]; do sleep 0.5; i=$((i + 1)); done\n" +
+                "while kill -0 \"$pid_to_wait\" 2>/dev/null; do sleep 0.5; done\n" +
                 "attempt=0\n" +
                 "while [ $attempt -lt 30 ]; do\n" +
                 "  mkdir -p \"$target\" && cp -R \"$source\"/. \"$target\"/ && rm -rf \"$work\" && exit 0\n" +

@@ -12,6 +12,8 @@ namespace OrbitRender
     {
         private const string Repository = "imnyang/OrbitRender";
         private const string LatestReleaseUrl = "https://api.github.com/repos/" + Repository + "/releases/latest";
+        private const string LatestWebReleaseUrl = "https://github.com/" + Repository + "/releases/latest";
+        private const string LatestAssetDownloadUrl = "https://github.com/" + Repository + "/releases/latest/download/OrbitRender.zip";
         internal const long MaximumDownloadBytes = 512L * 1024 * 1024;
         private const int TimeoutMs = 20000;
 
@@ -30,7 +32,7 @@ namespace OrbitRender
                 var response = ex.Response as HttpWebResponse;
                 if (response != null && response.StatusCode == HttpStatusCode.NotFound) return null;
                 if (response != null && response.StatusCode == HttpStatusCode.Forbidden)
-                    throw new InvalidOperationException("GitHub API rate limit reached; will retry next launch.", ex);
+                    return GetLatestReleaseFromWebRedirect();
                 throw;
             }
 
@@ -111,6 +113,44 @@ namespace OrbitRender
                 if (!string.Equals(actual, release.Sha256, StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException("Downloaded update SHA-256 does not match the release digest.");
             }
+        }
+
+        private static UpdateRelease GetLatestReleaseFromWebRedirect()
+        {
+            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+            var request = (HttpWebRequest)WebRequest.Create(LatestWebReleaseUrl);
+            request.Method = "HEAD";
+            request.UserAgent = "OrbitRender-Updater/2.0";
+            request.AllowAutoRedirect = false;
+            request.Timeout = TimeoutMs;
+            request.ReadWriteTimeout = TimeoutMs;
+
+            string location;
+            using (var response = (HttpWebResponse)request.GetResponse())
+                location = response.Headers["Location"];
+
+            if (string.IsNullOrEmpty(location)) return null;
+            Uri redirectUri;
+            if (!Uri.TryCreate(new Uri(LatestWebReleaseUrl), location, out redirectUri) || !IsTrustedUrl(redirectUri.AbsoluteUri))
+                throw new InvalidDataException("Release redirect URL is not trusted.");
+
+            const string tagMarker = "/releases/tag/";
+            var index = redirectUri.AbsolutePath.IndexOf(tagMarker, StringComparison.OrdinalIgnoreCase);
+            if (index < 0) return null;
+            var tag = Uri.UnescapeDataString(redirectUri.AbsolutePath.Substring(index + tagMarker.Length).Trim('/'));
+            Version version;
+            if (!UpdateVersion.TryParse(tag, out version))
+                throw new InvalidDataException("Release tag is not a supported version: " + tag);
+
+            return new UpdateRelease
+            {
+                Tag = tag,
+                Version = version,
+                AssetName = "OrbitRender.zip",
+                DownloadUrl = LatestAssetDownloadUrl,
+                Size = -1,
+                Sha256 = null
+            };
         }
 
         private static JObject FindAsset(JArray assets)
