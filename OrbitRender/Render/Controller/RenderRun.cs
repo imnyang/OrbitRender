@@ -114,6 +114,10 @@ namespace OrbitRender.Render.Controller
         internal string DiagnosticStage { get; set; } = "not started";
         internal long TailExtensionFrames { get; set; }
         internal bool OverlayRefreshOnly { get; set; }
+        // True when the level background video runs on the external clock (see
+        // ConfigureVideoBackgroundClock); its pacing then also bounds the loop below.
+        internal bool ExternalVideoForRun { get; private set; }
+        private double videoPaceOrigin;
 
         // Replays keep the recorded input offset so judgments match the run.
         // ADOFAI draws the planets one input offset behind the song it mixes,
@@ -367,6 +371,7 @@ namespace OrbitRender.Render.Controller
                     yield return null;
                 }
             }
+            yield return ConfigureVideoBackgroundClock();
             SyncConductorAndCameras();
             CaptureRenderState();
             BeginCapturePhase();
@@ -387,6 +392,7 @@ namespace OrbitRender.Render.Controller
                     // the wait must not yield extra Unity frames. Each yielded
                     // frame advances the game at InGame FPS.
                     var simulationFrameIndex = controller.Clock.FrameIndex;
+                    WaitForVideoPace();
                     media.WaitForAudioFrame(this, simulationFrameIndex);
                     if (ReplaySession != null) { ReplayFrameUnityIndex = Time.frameCount + 1; ReplaySession.BeforeFrame(); }
                     var gameFrameStart = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -579,7 +585,9 @@ namespace OrbitRender.Render.Controller
             // Unity advances the game's simulation at InGame FPS. Video FPS
             // is a separate sampling rate used by the output encoder below.
             Time.captureFramerate = Profile.TargetFps;
-            // GameTime keeps background video synchronized with captureFramerate.
+            // GameTime keeps background video synchronized with captureFramerate, but Unity only
+            // presents video frames while captureFramerate exceeds the video's own frame rate.
+            // ConfigureVideoBackgroundClock switches to an external clock below that threshold.
             if (Level.videoBG != null) Level.videoBG.timeUpdateMode = VideoTimeUpdateMode.GameTime;
             Time.timeScale = 1;
             DG.Tweening.DOTween.useSmoothDeltaTime = false;
@@ -649,6 +657,7 @@ namespace OrbitRender.Render.Controller
             // The progress window uses fixed GUI rectangles. Layout is needed
             // again only when the export dialog returns after cleanup.
             preparationTicks = System.Diagnostics.Stopwatch.GetTimestamp() - preparationStartTicks;
+            videoPaceOrigin = Time.realtimeSinceStartupAsDouble;
             renderTimer.Start();
             ApplyFramePacing();
             controller.Message = Localization.FormatWithCurrentCulture("rendering-summary", Profile.Width, Profile.Height, Profile.TargetFps, Profile.VideoFps);
@@ -821,8 +830,107 @@ namespace OrbitRender.Render.Controller
             Main.Entry.Logger.Log("[Render] Camera bind writes by property: " + Capture.BindWriteDetails);
         }
 
+        // Unity's VideoPlayer in GameTime mode never presents a frame while
+        // Time.captureFramerate (the render's TargetFps) is at or below the
+        // video's own frame rate: the player stays "playing" with frame -1 and
+        // the export's background is black. GameTime is the cheaper clock and
+        // stays in charge whenever captureFramerate exceeds the video rate;
+        // at or below it the player runs on an external clock driven from the
+        // deterministic song position instead (ApplyExternalVideoTime).
+        // Prepare is asynchronous and frameRate is only known once it
+        // completes, so wait for it here: the render clock has not started
+        // yet and scrVfxPlus still gates playback on the song starting.
+        private IEnumerator ConfigureVideoBackgroundClock()
+        {
+            var vp = Level != null ? Level.videoBG : null;
+            if (vp == null || vp.gameObject == null || !vp.gameObject.activeInHierarchy) yield break;
+            bool hasSource;
+            try { hasSource = !string.IsNullOrEmpty(vp.url) || vp.clip != null; }
+            catch { yield break; }
+            if (!hasSource) yield break;
+            double deadline = Time.realtimeSinceStartupAsDouble + 10.0;
+            while (!vp.isPrepared && Time.realtimeSinceStartupAsDouble < deadline && !controller.CancellationRequested)
+                yield return null;
+            double frameRate = 0;
+            try { frameRate = vp.frameRate; } catch { }
+            int captureRate = Profile != null ? Profile.TargetFps : Time.captureFramerate;
+            try
+            {
+                if (frameRate > 0 && captureRate > frameRate)
+                {
+                    vp.timeUpdateMode = VideoTimeUpdateMode.GameTime;
+                    Main.Entry.Logger.Log(string.Format(
+                        "[Render] Background video: {0:F2} fps below capture {1} fps; GameTime clock.",
+                        frameRate, captureRate));
+                }
+                else
+                {
+                    vp.timeReference = VideoTimeReference.ExternalTime;
+                    if (vp.canSetSkipOnDrop) vp.skipOnDrop = false;
+                    ExternalVideoForRun = true;
+                    Main.Entry.Logger.Log(string.Format(
+                        "[Render] Background video: {0:F2} fps at or above capture {1} fps; external clock with realtime pacing so the decoder can keep up.",
+                        frameRate, captureRate));
+                }
+            }
+            catch (Exception ex)
+            {
+                ExternalVideoForRun = false;
+                Main.Entry.Logger.Log("[Render] Could not configure the background video clock: " + ex.Message);
+            }
+        }
+
+        // Bounds the accelerated loop to realtime while the external clock is
+        // in charge. The native decoder runs on its own thread and keeps
+        // working while the main thread sleeps; without the bound it falls
+        // behind the externally driven timeline and stops presenting frames.
+        private void WaitForVideoPace()
+        {
+            if (!ExternalVideoForRun) return;
+            var target = videoPaceOrigin + controller.Clock.Time;
+            while (!controller.CancellationRequested)
+            {
+                var remaining = target - Time.realtimeSinceStartupAsDouble - 0.002;
+                if (remaining <= 0.0) break;
+                var milliseconds = (int)Math.Floor(remaining * 1000.0);
+                if (milliseconds > 0) System.Threading.Thread.Sleep(milliseconds);
+                else System.Threading.Thread.Yield();
+            }
+        }
+
+        // The external clock mirrors scrVfxPlus's own start calculation, so the
+        // frame the game seeks to at playback start is where the external
+        // clock continues from. Looping wraps and non-looping playback clamps
+        // at the end, matching the player's realtime behaviour.
+        private void ApplyExternalVideoTime()
+        {
+            var vp = Level != null ? Level.videoBG : null;
+            if (vp == null) return;
+            var cond = ADOBase.conductor;
+            var vfx = scrVfxPlus.instance;
+            double target;
+            if (cond != null)
+            {
+                double countdown = cond.separateCountdownTime ? cond.crotchetAtStart * cond.adjustedCountdownTicks : 0.0;
+                target = cond.songposition_minusi - countdown + (vfx != null ? vfx.vidOffset : 0.0);
+            }
+            else target = controller.Clock.Time;
+            if (double.IsNaN(target) || double.IsInfinity(target)) return;
+            target = Math.Max(0.0, target);
+            try
+            {
+                double length = 0;
+                try { length = vp.length; } catch { }
+                if (length > 0)
+                    target = vp.isLooping ? target % length : Math.Min(target, Math.Max(0.0, length - 0.001));
+                vp.externalReferenceTime = target;
+            }
+            catch { }
+        }
+
         internal void ApplyLateUpdateRendering()
         {
+            if (ExternalVideoForRun) ApplyExternalVideoTime();
             if (ReplaySession != null && ReplayFrameUnityIndex >= 0 && Time.frameCount >= ReplayFrameUnityIndex)
             {
                 ReplayFrameUnityIndex = -1;

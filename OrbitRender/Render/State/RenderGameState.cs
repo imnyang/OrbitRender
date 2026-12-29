@@ -37,6 +37,10 @@ namespace OrbitRender.Render.State
         private readonly VideoPlayer videoBG = ADOBase.customLevel != null ? ADOBase.customLevel.videoBG : null;
         private readonly VideoTimeUpdateMode videoTimeUpdateMode = ADOBase.customLevel != null && ADOBase.customLevel.videoBG != null
             ? ADOBase.customLevel.videoBG.timeUpdateMode : VideoTimeUpdateMode.DSPTime;
+        private readonly VideoTimeReference videoTimeReference = ADOBase.customLevel != null && ADOBase.customLevel.videoBG != null
+            ? ADOBase.customLevel.videoBG.timeReference : VideoTimeReference.Freerun;
+        private readonly bool videoSkipOnDrop = ADOBase.customLevel != null && ADOBase.customLevel.videoBG != null
+            && ADOBase.customLevel.videoBG.skipOnDrop;
         public void Restore()
         {
             RestoreTiming();
@@ -90,7 +94,12 @@ namespace OrbitRender.Render.State
             RDC.auto = auto; GCS.checkpointNum = checkpoint; Persistence.skipIntroBehavior = intro;
             RDC.noHud = noHud; RDC.noAutoHud = noAutoHud;
             if (ADOBase.controller != null) ADOBase.controller.noFail = noFail;
-            if (videoBG != null) videoBG.timeUpdateMode = videoTimeUpdateMode;
+            if (videoBG != null)
+            {
+                videoBG.timeReference = videoTimeReference;
+                videoBG.timeUpdateMode = videoTimeUpdateMode;
+                if (videoBG.canSetSkipOnDrop) videoBG.skipOnDrop = videoSkipOnDrop;
+            }
         }
         public void RestoreAudioSources()
         {
